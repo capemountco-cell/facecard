@@ -44,7 +44,7 @@ enum MaskBuilder {
     /// Multiplies a mask by `k` (0...1).
     static func scale(_ mask: CIImage, by k: CGFloat) -> CIImage {
         let v = CIVector(x: k, y: 0, z: 0, w: 0)
-        return mask.applyingFilter("CIColorMatrix", [
+        return mask.applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": v, "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0),
             "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
         ])
@@ -53,11 +53,11 @@ enum MaskBuilder {
     /// Returns a mask = a * (1 - b).
     static func subtract(_ a: CIImage, _ b: CIImage) -> CIImage {
         let inv = b.applyingFilter("CIColorInvert")
-        return a.applyingFilter("CIMultiplyCompositing", [kCIInputBackgroundImageKey: inv]).cropped(to: a.extent)
+        return a.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: inv]).cropped(to: a.extent)
     }
 
     static func multiply(_ a: CIImage, _ b: CIImage) -> CIImage {
-        a.applyingFilter("CIMultiplyCompositing", [kCIInputBackgroundImageKey: b]).cropped(to: a.extent)
+        a.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: b]).cropped(to: a.extent)
     }
 
     /// Scales a CGImage mask (e.g. person segmentation) to `extent`.

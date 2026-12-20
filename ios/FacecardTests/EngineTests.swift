@@ -13,7 +13,7 @@ final class EngineTests: XCTestCase {
     }
 
     private func meanLuma(_ img: CIImage) -> Double {
-        let avg = img.applyingFilter("CIAreaAverage", [kCIInputExtentKey: CIVector(cgRect: img.extent)])
+        let avg = img.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: img.extent)])
         var px = [UInt8](repeating: 0, count: 4)
         Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
                                        format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
@@ -38,7 +38,7 @@ final class EngineTests: XCTestCase {
     func testNoirFilterDesaturates() {
         let img = gradient()
         let out = EffectEngine.apply(.filter(.noir), level: 1, to: EditInput(image: img))
-        let avg = out.applyingFilter("CIAreaAverage", [kCIInputExtentKey: CIVector(cgRect: out.extent)])
+        let avg = out.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: out.extent)])
         var px = [UInt8](repeating: 0, count: 4)
         Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
         XCTAssertLessThanOrEqual(abs(Int(px[0]) - Int(px[2])), 3)

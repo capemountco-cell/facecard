@@ -64,11 +64,11 @@ enum EffectEngine {
     // MARK: - Helpers
 
     static func blend(_ fg: CIImage, over bg: CIImage, mask: CIImage) -> CIImage {
-        fg.applyingFilter("CIBlendWithMask", [kCIInputBackgroundImageKey: bg, kCIInputMaskImageKey: mask]).cropped(to: bg.extent)
+        fg.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: bg, kCIInputMaskImageKey: mask]).cropped(to: bg.extent)
     }
 
     static func dissolve(from a: CIImage, to b: CIImage, amount: CGFloat) -> CIImage {
-        a.applyingFilter("CIDissolveTransition", [kCIInputTargetImageKey: b, kCIInputTimeKey: amount]).cropped(to: a.extent)
+        a.applyingFilter("CIDissolveTransition", parameters: [kCIInputTargetImageKey: b, kCIInputTimeKey: amount]).cropped(to: a.extent)
     }
 
     static func blurred(_ img: CIImage, radius: CGFloat) -> CIImage {
@@ -102,9 +102,9 @@ enum EffectEngine {
         // Frequency separation: blur the low frequencies, keep a portion of fine texture.
         let radius = max(1.5, faceW * 0.012)
         let low = blurred(img, radius: radius)
-        let denoised = low.applyingFilter("CINoiseReduction", ["inputNoiseLevel": 0.04, "inputSharpness": 0.2])
+        let denoised = low.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.04, "inputSharpness": 0.2])
         let textured = dissolve(from: denoised, to: img, amount: 0.25)
-        let brightened = textured.applyingFilter("CIColorControls", [kCIInputBrightnessKey: 0.015 * strength, kCIInputSaturationKey: 1.0])
+        let brightened = textured.applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: 0.015 * strength, kCIInputSaturationKey: 1.0])
         let mask: CIImage
         if let face = input.face {
             mask = MaskBuilder.scale(skinMask(face, size: size), by: strength)
@@ -125,8 +125,8 @@ enum EffectEngine {
         let lipsW = GeometryMath.bounds(face.points(.outerLips, in: size)).width
         let mask = MaskBuilder.mask(size: size, shapes: [.init(kind: .polygon(inner))], feather: max(1, lipsW * 0.03))
         let white = img
-            .applyingFilter("CIColorControls", [kCIInputSaturationKey: 1 - 0.65 * strength, kCIInputBrightnessKey: 0.07 * strength])
-            .applyingFilter("CITemperatureAndTint", ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 6500 + 900 * strength, y: 0)])
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1 - 0.65 * strength, kCIInputBrightnessKey: 0.07 * strength])
+            .applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 6500 + 900 * strength, y: 0)])
         return blend(white, over: img, mask: mask)
     }
 
@@ -137,9 +137,9 @@ enum EffectEngine {
             f.setValue(out, forKey: kCIInputImageKey)
             if let o = f.outputImage { out = o.cropped(to: img.extent) }
         }
-        out = out.applyingFilter("CINoiseReduction", ["inputNoiseLevel": 0.02, "inputSharpness": 0.6])
-            .applyingFilter("CISharpenLuminance", [kCIInputSharpnessKey: 0.5, kCIInputRadiusKey: 1.6])
-            .applyingFilter("CIVibrance", ["inputAmount": 0.25])
+        out = out.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.02, "inputSharpness": 0.6])
+            .applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.5, kCIInputRadiusKey: 1.6])
+            .applyingFilter("CIVibrance", parameters: ["inputAmount": 0.25])
             .cropped(to: img.extent)
         return dissolve(from: img, to: out, amount: strength)
     }
@@ -158,11 +158,11 @@ enum EffectEngine {
         let mask = MaskBuilder.mask(size: size, shapes: shapes, feather: r * 0.45)
         // Re-add a little grain so the healed spot doesn't look plastic.
         let grain = CIFilter(name: "CIRandomGenerator")?.outputImage?
-            .applyingFilter("CIColorMatrix", ["inputRVector": CIVector(x: 0.03, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0.03, y: 0, z: 0, w: 0),
+            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.03, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0.03, y: 0, z: 0, w: 0),
                                               "inputBVector": CIVector(x: 0.03, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
                                               "inputBiasVector": CIVector(x: -0.015, y: -0.015, z: -0.015, w: 0)])
             .cropped(to: img.extent)
-        let textured = grain.map { $0.applyingFilter("CIAdditionCompositing", [kCIInputBackgroundImageKey: patch]).cropped(to: img.extent) } ?? patch
+        let textured = grain.map { $0.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: patch]).cropped(to: img.extent) } ?? patch
         return blend(textured, over: img, mask: mask)
     }
 
@@ -170,8 +170,8 @@ enum EffectEngine {
 
     static func tint(_ img: CIImage, color: RGB) -> CIImage {
         let c = solid(color, extent: img.extent)
-        let colored = c.applyingFilter("CIColorBlendMode", [kCIInputBackgroundImageKey: img]).cropped(to: img.extent)
-        let multiplied = c.applyingFilter("CIMultiplyBlendMode", [kCIInputBackgroundImageKey: img]).cropped(to: img.extent)
+        let colored = c.applyingFilter("CIColorBlendMode", parameters: [kCIInputBackgroundImageKey: img]).cropped(to: img.extent)
+        let multiplied = c.applyingFilter("CIMultiplyBlendMode", parameters: [kCIInputBackgroundImageKey: img]).cropped(to: img.extent)
         return dissolve(from: colored, to: multiplied, amount: 0.35)
     }
 
@@ -200,7 +200,7 @@ enum EffectEngine {
             }
             let shapes = cheeks.map { MaskBuilder.Shape(kind: .ellipse(CGRect(x: $0.x - rad, y: $0.y - rad * 0.8, width: rad * 2, height: rad * 1.6))) }
             let mask = MaskBuilder.subtract(MaskBuilder.mask(size: size, shapes: shapes, feather: rad * 0.6), MaskBuilder.mask(size: size, shapes: [.init(kind: .polygon(outer))], feather: 2))
-            let soft = solid(look.blush, extent: img.extent).applyingFilter("CISoftLightBlendMode", [kCIInputBackgroundImageKey: out]).cropped(to: img.extent)
+            let soft = solid(look.blush, extent: img.extent).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: img.extent)
             out = blend(soft, over: out, mask: MaskBuilder.scale(mask, by: 0.75 * strength))
         }
 
@@ -217,7 +217,7 @@ enum EffectEngine {
             }
             let mask = MaskBuilder.subtract(MaskBuilder.mask(size: size, shapes: shapes, feather: fr.width * 0.02),
                                             MaskBuilder.mask(size: size, shapes: cut, feather: 1))
-            let shaded = solid(shadow, extent: img.extent).applyingFilter("CIMultiplyBlendMode", [kCIInputBackgroundImageKey: out]).cropped(to: img.extent)
+            let shaded = solid(shadow, extent: img.extent).applyingFilter("CIMultiplyBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: img.extent)
             out = blend(shaded, over: out, mask: MaskBuilder.scale(mask, by: 0.55 * strength))
         }
         return out
@@ -248,9 +248,9 @@ enum EffectEngine {
         let img = input.image
         guard strength > 0, let mask = hairMask(input) else { return img }
         let lift = max(0, shade.color.luminance - 0.25) * 0.35
-        let base = img.applyingFilter("CIColorControls", [kCIInputBrightnessKey: lift, kCIInputContrastKey: 1.0 + lift * 0.4, kCIInputSaturationKey: 0.6])
-        let colored = solid(shade.color, extent: img.extent).applyingFilter("CIColorBlendMode", [kCIInputBackgroundImageKey: base]).cropped(to: img.extent)
-        let overlay = solid(shade.color, extent: img.extent).applyingFilter("CISoftLightBlendMode", [kCIInputBackgroundImageKey: colored]).cropped(to: img.extent)
+        let base = img.applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: lift, kCIInputContrastKey: 1.0 + lift * 0.4, kCIInputSaturationKey: 0.6])
+        let colored = solid(shade.color, extent: img.extent).applyingFilter("CIColorBlendMode", parameters: [kCIInputBackgroundImageKey: base]).cropped(to: img.extent)
+        let overlay = solid(shade.color, extent: img.extent).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: colored]).cropped(to: img.extent)
         return blend(overlay, over: img, mask: MaskBuilder.scale(mask, by: 0.9 * strength))
     }
 
@@ -262,7 +262,7 @@ enum EffectEngine {
         let size = img.extent.size
         let fr = face.rect(in: size)
         func distort(_ name: String, _ c: CGPoint, radius: CGFloat, scale: CGFloat, on image: CIImage) -> CIImage {
-            image.clampedToExtent().applyingFilter(name, [kCIInputCenterKey: CIVector(cgPoint: c), kCIInputRadiusKey: radius, kCIInputScaleKey: scale]).cropped(to: img.extent)
+            image.clampedToExtent().applyingFilter(name, parameters: [kCIInputCenterKey: CIVector(cgPoint: c), kCIInputRadiusKey: radius, kCIInputScaleKey: scale]).cropped(to: img.extent)
         }
         switch kind {
         case .slimFace:
@@ -293,11 +293,11 @@ enum EffectEngine {
         let out: CIImage
         switch preset {
         case .vivid:
-            out = img.applyingFilter("CIVibrance", ["inputAmount": 0.7]).applyingFilter("CIColorControls", [kCIInputSaturationKey: 1.12, kCIInputContrastKey: 1.06])
+            out = img.applyingFilter("CIVibrance", parameters: ["inputAmount": 0.7]).applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.12, kCIInputContrastKey: 1.06])
         case .warm:
-            out = img.applyingFilter("CITemperatureAndTint", ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 4800, y: 8)])
+            out = img.applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 4800, y: 8)])
         case .cool:
-            out = img.applyingFilter("CITemperatureAndTint", ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 8800, y: -4)])
+            out = img.applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 8800, y: -4)])
         case .chrome: out = img.applyingFilter("CIPhotoEffectChrome")
         case .fade: out = img.applyingFilter("CIPhotoEffectFade")
         case .instant: out = img.applyingFilter("CIPhotoEffectInstant")
@@ -315,17 +315,17 @@ enum EffectEngine {
         var out: CIImage
         switch style {
         case .glow:
-            out = img.clampedToExtent().applyingFilter("CIBloom", [kCIInputRadiusKey: w * 0.012, kCIInputIntensityKey: 0.6])
+            out = img.clampedToExtent().applyingFilter("CIBloom", parameters: [kCIInputRadiusKey: w * 0.012, kCIInputIntensityKey: 0.6])
         case .softFocus:
             let soft = blurred(img, radius: w * 0.006)
-            out = soft.applyingFilter("CIScreenBlendMode", [kCIInputBackgroundImageKey: img])
+            out = soft.applyingFilter("CIScreenBlendMode", parameters: [kCIInputBackgroundImageKey: img])
             out = dissolve(from: img, to: out.cropped(to: img.extent), amount: 0.45)
         case .dreamy:
-            out = img.clampedToExtent().applyingFilter("CIBloom", [kCIInputRadiusKey: w * 0.025, kCIInputIntensityKey: 0.8])
-                .applyingFilter("CIColorControls", [kCIInputContrastKey: 0.92, kCIInputSaturationKey: 1.05])
+            out = img.clampedToExtent().applyingFilter("CIBloom", parameters: [kCIInputRadiusKey: w * 0.025, kCIInputIntensityKey: 0.8])
+                .applyingFilter("CIColorControls", parameters: [kCIInputContrastKey: 0.92, kCIInputSaturationKey: 1.05])
         case .golden:
-            out = img.applyingFilter("CITemperatureAndTint", ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 5000, y: 10)])
-                .clampedToExtent().applyingFilter("CIBloom", [kCIInputRadiusKey: w * 0.015, kCIInputIntensityKey: 0.5])
+            out = img.applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 5000, y: 10)])
+                .clampedToExtent().applyingFilter("CIBloom", parameters: [kCIInputRadiusKey: w * 0.015, kCIInputIntensityKey: 0.5])
         }
         return dissolve(from: img, to: out.cropped(to: img.extent), amount: strength)
     }
@@ -333,26 +333,26 @@ enum EffectEngine {
     static func adjust(_ img: CIImage, _ a: Adjustments) -> CIImage {
         guard !a.isIdentity else { return img }
         var out = img
-        out = out.applyingFilter("CIColorControls", [
+        out = out.applyingFilter("CIColorControls", parameters: [
             kCIInputBrightnessKey: a[.brightness] * 0.25,
             kCIInputContrastKey: 1 + a[.contrast] * 0.35,
             kCIInputSaturationKey: 1 + a[.saturation],
         ])
-        if a[.exposure] != 0 { out = out.applyingFilter("CIExposureAdjust", [kCIInputEVKey: a[.exposure] * 1.5]) }
+        if a[.exposure] != 0 { out = out.applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: a[.exposure] * 1.5]) }
         if a[.warmth] != 0 {
-            out = out.applyingFilter("CITemperatureAndTint", ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 6500 - a[.warmth] * 2500, y: 0)])
+            out = out.applyingFilter("CITemperatureAndTint", parameters: ["inputNeutral": CIVector(x: 6500, y: 0), "inputTargetNeutral": CIVector(x: 6500 - a[.warmth] * 2500, y: 0)])
         }
         if a[.highlights] != 0 || a[.shadows] != 0 {
-            out = out.applyingFilter("CIHighlightShadowAdjust", ["inputHighlightAmount": 1 + min(0, a[.highlights]),
+            out = out.applyingFilter("CIHighlightShadowAdjust", parameters: ["inputHighlightAmount": 1 + min(0, a[.highlights]),
                                                                 "inputShadowAmount": a[.shadows]])
             if a[.highlights] > 0 {
-                out = out.applyingFilter("CIToneCurve", ["inputPoint3": CIVector(x: 0.75, y: 0.75 + a[.highlights] * 0.1)])
+                out = out.applyingFilter("CIToneCurve", parameters: ["inputPoint3": CIVector(x: 0.75, y: 0.75 + a[.highlights] * 0.1)])
             }
         }
-        if a[.sharpness] > 0 { out = out.applyingFilter("CISharpenLuminance", [kCIInputSharpnessKey: a[.sharpness]]) }
+        if a[.sharpness] > 0 { out = out.applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: a[.sharpness]]) }
         if a[.sharpness] < 0 { out = blurred(out, radius: -a[.sharpness] * img.extent.width * 0.004) }
         if a[.vignette] != 0 {
-            out = out.applyingFilter("CIVignette", [kCIInputIntensityKey: a[.vignette] * 1.5, kCIInputRadiusKey: 1.5])
+            out = out.applyingFilter("CIVignette", parameters: [kCIInputIntensityKey: a[.vignette] * 1.5, kCIInputRadiusKey: 1.5])
         }
         return out.cropped(to: img.extent)
     }
@@ -374,10 +374,10 @@ enum EffectEngine {
         case .lens: bg = blurred(img, radius: w * 0.012 * strength)
         case .strong: bg = blurred(img, radius: w * 0.03 * strength)
         case .motion:
-            bg = img.clampedToExtent().applyingFilter("CIMotionBlur", [kCIInputRadiusKey: w * 0.04 * strength, kCIInputAngleKey: 0]).cropped(to: img.extent)
+            bg = img.clampedToExtent().applyingFilter("CIMotionBlur", parameters: [kCIInputRadiusKey: w * 0.04 * strength, kCIInputAngleKey: 0]).cropped(to: img.extent)
         case .zoom:
             let c = CIVector(x: img.extent.midX, y: img.extent.midY)
-            bg = img.clampedToExtent().applyingFilter("CIZoomBlur", [kCIInputCenterKey: c, "inputAmount": w * 0.03 * strength]).cropped(to: img.extent)
+            bg = img.clampedToExtent().applyingFilter("CIZoomBlur", parameters: [kCIInputCenterKey: c, "inputAmount": w * 0.03 * strength]).cropped(to: img.extent)
         }
         return blend(img, over: bg, mask: mask)
     }
