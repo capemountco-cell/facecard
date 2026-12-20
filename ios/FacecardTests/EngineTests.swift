@@ -149,6 +149,10 @@ final class AICompositeTests: XCTestCase {
             .applyingFilter("CIColorInvert")
             .cropped(to: CGRect(origin: .zero, size: size))
         let fake = try XCTUnwrap(Renderer.shared.uiImage(tinted))
+        let l0 = try XCTUnwrap(face.center(of: .leftEye, in: size)), r0 = try XCTUnwrap(face.center(of: .rightEye, in: size))
+        let band = CGRect(x: min(l0.x, r0.x), y: (l0.y + r0.y) / 2 - 6, width: abs(r0.x - l0.x), height: 12)
+        AIComposite.debugStage = { name, img in print("DIAG", name, AIComposite.average(img.cropped(to: band)) ?? [], "extent", img.extent) }
+        defer { AIComposite.debugStage = nil }
         let out = AIComposite.compose(original: hero, result: fake, face: face, effect: "glasses", option: "Round")
         let outCG = try XCTUnwrap(out.cgImage)
         XCTAssertEqual(outCG.width, cg.width); XCTAssertEqual(outCG.height, cg.height)

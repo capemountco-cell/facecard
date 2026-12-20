@@ -6,6 +6,9 @@ import UIKit
 /// 2. matches its colour to the original around the edit,
 /// 3. blends it in through a feathered region mask; pixels outside the region stay original.
 enum AIComposite {
+    /// Test hook: receives each intermediate mask by name.
+    nonisolated(unsafe) static var debugStage: ((String, CIImage) -> Void)?
+
     static func compose(original: UIImage, result: UIImage, face: FaceGeometry?, effect: String, option: String) -> UIImage {
         guard let face, let og = original.cgImage, let rg = result.cgImage else { return result }
         let size = CGSize(width: og.width, height: og.height)
@@ -39,17 +42,22 @@ enum AIComposite {
         if !region.exclude.isEmpty {
             mask = MaskBuilder.subtract(mask, MaskBuilder.mask(size: size, shapes: region.exclude, feather: region.feather * 0.4))
         }
+        debugStage?("region", mask)
         // Only where the AI really changed something: small drift elsewhere keeps the original.
         let faceWidth = face.rect(in: size).width
         if let gate = changeGate(ai: ai, base: base, extent: extent, faceWidth: faceWidth) {
+            debugStage?("gate", gate)
             mask = MaskBuilder.multiply(mask, gate)
         }
+        debugStage?("afterGate", mask)
         // The background stays the original: only pixels inside the person's outline (in the
         // original or in the result) may change, so removed hair is filled but nothing else moves.
         if let person = personUnion(original: og, ai: ai, extent: extent, faceWidth: faceWidth) {
+            debugStage?("person", person)
             mask = MaskBuilder.multiply(mask, person)
         }
 
+        debugStage?("final", mask)
         // 3. Colour match using a ring just outside the region, where both should agree.
         let outer = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather * 3.5)
         let ring = MaskBuilder.subtract(outer, MaskBuilder.mask(size: size, shapes: region.include, feather: 0))
