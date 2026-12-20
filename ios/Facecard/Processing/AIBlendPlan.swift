@@ -54,7 +54,9 @@ enum AIBlendPlan {
 
     enum PersonRule { case inside, outside, any }
 
-    static let longStyles: Set<String> = ["Long Hair", "Big Waves", "Box Braids", "Glam Blowout", "Butterfly Cut", "High Ponytail"]
+    static let longStyles: Set<String> = ["Long Hair", "Big Waves", "Box Braids", "Glam Blowout", "Butterfly Cut", "High Ponytail",
+                                          "Locs", "Afro", "Knotless Braids", "Fulani Braids", "Passion Twists", "Faux Locs",
+                                          "Silk Press", "Twist Out", "High Top Fade", "Afro Puff"]
 
     /// The editable region for an AI effect. Every tool gets one, so nothing outside it changes.
     static func region(effect: String, option: String, face: FaceGeometry, size: CGSize) -> Region? {

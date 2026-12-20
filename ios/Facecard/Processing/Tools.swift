@@ -297,7 +297,11 @@ enum ToolCatalog {
     static let aiOptions: [String: [String]] = [
         "beards": ["Hipster", "Shaved", "Full Beard", "Goatee", "Stubble", "Classic Beard", "Short Beard", "Beardstache", "Stache"],
         "hairstyles": ["Sleek Bun", "Butterfly Cut", "Glam Blowout", "Big Waves", "Box Braids", "High Ponytail", "French Bob",
-                       "Pixie Cut", "Buzz Cut", "Curly Top", "Slick Back", "Long Hair"],
+                       "Pixie Cut", "Buzz Cut", "Curly Top", "Slick Back", "Long Hair",
+                       // Afro-textured styles
+                       "Waves", "High Top Fade", "Burst Fade", "Taper Fade", "Short Twists", "Locs", "Cornrows", "Afro",
+                       "Short Afro", "Knotless Braids", "Fulani Braids", "Bantu Knots", "Passion Twists", "Faux Locs",
+                       "Silk Press", "Afro Puff", "Twist Out"],
         "smiles": ["Smile", "Big Smile", "Grin", "Neutral"],
         "emotions": ["Happy", "Surprised", "Laughing", "Serious", "Confident"],
         "age": ["Younger", "Older", "Senior"],
@@ -307,6 +311,10 @@ enum ToolCatalog {
         "remover": ["Photobombers", "Distractions", "Text & Logos"],
         "hair": ["Volume", "Smooth", "Fuller"],
     ]
+
+    /// Hairstyles listed first for the masculine tool set.
+    static let mascStyles = ["Buzz Cut", "Waves", "Taper Fade", "Burst Fade", "High Top Fade", "Short Twists", "Curly Top",
+                             "Locs", "Cornrows", "Afro", "Slick Back"]
 
     /// Asset names of the bundled example images for an AI option, preferred gender first.
     /// Assets are named `ai-<effect>-<option-slug>-<m|f>`.
@@ -335,11 +343,9 @@ enum ToolCatalog {
             var names = aiOptions[effect] ?? []
             if tool == .hairstyles {
                 // Lead with the styles that suit the selected interface.
-                let masc = ["Buzz Cut", "Curly Top", "Slick Back"]
-                names.sort { a, b in
-                    let ra = masc.contains(a) == (gender == .male), rb = masc.contains(b) == (gender == .male)
-                    return ra && !rb
-                }
+                let masc = ToolCatalog.mascStyles.filter(names.contains)
+                let rest = names.filter { !masc.contains($0) }
+                names = gender == .male ? masc + rest : rest + masc
             }
             return [.original] + names.map { .ai(effect: effect, option: $0) }
         }
