@@ -110,8 +110,12 @@ struct CanvasZoom: Equatable {
                                                      y: (canvas.height / 2 - r.minY) / r.height))
     }
 
-    /// Opening view: fill the canvas (no empty bands) and centre on the face, zooming in a little
-    /// more when the face is small so it reads well. `face` is normalized with a bottom-left origin.
+    /// Opening view: fill the canvas (no empty bands) and frame the face and chest, centred on the
+    /// face horizontally and a little below it vertically, zooming in only when the face is small.
+    /// `face` is normalized with a bottom-left origin.
+    static let faceShare: CGFloat = 0.3
+    static let chestDrop: CGFloat = 0.45
+
     static func auto(imageSize: CGSize, canvas: CGSize, face: CGRect?) -> CanvasZoom {
         let fit = ImageMath.aspectFitRect(imageSize: imageSize, in: CGRect(origin: .zero, size: canvas))
         guard fit.width > 0, fit.height > 0 else { return CanvasZoom() }
@@ -119,8 +123,8 @@ struct CanvasZoom: Equatable {
         var zoom = fill
         var focus = CGPoint(x: 0.5, y: 0.5)
         if let f = face, f.height > 0 {
-            focus = CGPoint(x: f.midX, y: 1 - f.midY)
-            let faceZoom = canvas.height * 0.38 / (f.height * fit.height)
+            focus = CGPoint(x: f.midX, y: 1 - f.midY + f.height * chestDrop)
+            let faceZoom = canvas.height * faceShare / (f.height * fit.height)
             zoom = max(zoom, faceZoom)
         }
         zoom = min(max(1, zoom), max(fill, maxAutoZoom))

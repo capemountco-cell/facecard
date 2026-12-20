@@ -237,6 +237,61 @@ final class CanvasZoomTests: XCTestCase {
         XCTAssertEqual(faceX, canvas.width / 2, accuracy: 2)
     }
 
+    func testCentredPortraitStaysCentred() {
+        // Square portrait, face in the middle, tall phone canvas: the photo is centred
+        // horizontally (equal crop both sides) and the face and chest are in view.
+        let img = CGSize(width: 1254, height: 1254)
+        let face = CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.45)
+        let z = CanvasZoom.auto(imageSize: img, canvas: canvas, face: face)
+        let r = z.imageRect(imageSize: img, canvas: canvas)
+        XCTAssertEqual(r.midX, canvas.width / 2, accuracy: 1)
+        XCTAssertEqual(r.height, canvas.height, accuracy: 0.5, "fills without over-zooming")
+        let faceTop = r.minY + (1 - face.maxY) * r.height
+        XCTAssertGreaterThanOrEqual(faceTop, 0)
+    }
+
+    func testAutoLeavesRoomForChest() {
+        // Small face high in a tall photo: the view drops below the face to show the chest.
+        let img = CGSize(width: 1200, height: 1600)
+        let face = CGRect(x: 0.4, y: 0.6, width: 0.2, height: 0.15)
+        let z = CanvasZoom.auto(imageSize: img, canvas: canvas, face: face)
+        let r = z.imageRect(imageSize: img, canvas: canvas)
+        let faceMidY = r.minY + (1 - face.midY) * r.height
+        XCTAssertLessThan(faceMidY, canvas.height / 2, "face sits above centre")
+        let faceBottom = r.minY + (1 - face.minY) * r.height
+        XCTAssertLessThan(faceBottom, canvas.height * 0.75, "chest below the face is visible")
+        XCTAssertEqual(r.minX + face.midX * r.width, canvas.width / 2, accuracy: 2)
+    }
+
+    @MainActor
+    func testZoomedImageIsDrawnWhereTheFrameSays() {
+        // Left half red, right half blue; zoomed 2x on the centre the boundary must sit at
+        // the canvas centre. The old offset-based layout shifted the photo sideways.
+        let size = CGSize(width: 200, height: 200)
+        let photo = UIGraphicsImageRenderer(size: size, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }()).image { ctx in
+            UIColor.red.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 200))
+            UIColor.blue.setFill(); ctx.fill(CGRect(x: 100, y: 0, width: 100, height: 200))
+        }
+        let canvas = CGSize(width: 100, height: 160)
+        let frame = CanvasZoom.auto(imageSize: size, canvas: canvas, face: nil).imageRect(imageSize: size, canvas: canvas)
+        XCTAssertGreaterThan(frame.width, canvas.width)
+        let view = ZoomedImage(image: photo, frame: frame).frame(width: canvas.width, height: canvas.height).clipped()
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 1
+        guard let cg = renderer.cgImage, let data = cg.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
+            return XCTFail("render failed")
+        }
+        XCTAssertEqual(cg.width, 100)
+        func isRed(_ x: Int) -> Bool {
+            let i = 80 * cg.bytesPerRow + x * (cg.bitsPerPixel / 8)
+            let a = bytes[i], b = bytes[i + 2]
+            // Byte order differs by format; red and blue are the two non-zero channels.
+            return cg.bitmapInfo.contains(.byteOrder32Little) ? b > a : a > b
+        }
+        XCTAssertTrue(isRed(40), "left of centre shows the left half")
+        XCTAssertFalse(isRed(60), "right of centre shows the right half")
+    }
+
     func testAutoWithoutFaceCentres() {
         let img = CGSize(width: 1600, height: 1200)
         let z = CanvasZoom.auto(imageSize: img, canvas: canvas, face: nil)

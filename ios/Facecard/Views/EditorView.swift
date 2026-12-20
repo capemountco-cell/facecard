@@ -122,11 +122,7 @@ struct EditorView: View {
             let frame = zoom.imageRect(imageSize: img.size, canvas: geo.size)
             ZStack(alignment: .topLeading) {
                 Theme.background
-                Image(uiImage: img)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: frame.width, height: frame.height)
-                    .offset(x: frame.minX, y: frame.minY)
+                ZoomedImage(image: img, frame: frame)
                 if model.activeTool != nil {
                     healMarkers(in: frame)
                 }
@@ -486,5 +482,21 @@ struct AIWorkingSweep: View {
                        y: imageRect.minY + (1 - f.maxY) * imageRect.height,
                        width: f.width * imageRect.width, height: f.height * imageRect.height)
         return r.insetBy(dx: -r.width * 0.35, dy: -r.height * 0.45)
+    }
+}
+
+/// Draws the photo at `frame` (canvas coordinates). Uses `position`, which keeps the view the
+/// size of the canvas; an oversized frame plus `offset` would make the stack wider than the
+/// canvas and SwiftUI would re-centre it, shifting the photo sideways.
+struct ZoomedImage: View {
+    let image: UIImage
+    let frame: CGRect
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: frame.width, height: frame.height)
+            .position(x: frame.midX, y: frame.midY)
     }
 }
