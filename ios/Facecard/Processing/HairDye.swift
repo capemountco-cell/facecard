@@ -190,33 +190,50 @@ enum HairDye {
     }
 
     /// Tones the bleached hair of `base` (from bleachBase, same size as `image`) to `color`, like a
-    /// toner over bleach: the hair's own light and texture, the shade's colour. `amount` 0...1.
+    /// toner over bleach, aiming for a natural salon result: the bleach's light and shade, the
+    /// photo's own fine strand and scalp texture, deeper colour at the edges and hairline, the
+    /// darkest roots left dark, and no foil-like highlights. `amount` 0...1.
     static func tone(_ image: CIImage, base: CIImage, mask: Mask, color: RGB, amount: Float,
                      context: CIContext = Renderer.shared.context) -> CIImage {
         let w = mask.width, h = mask.height, n = w * h
         guard amount > 0, n > 0 else { return image }
         let O = pixels(image, w: w, h: h, context: context)
         let B = pixels(base, w: w, h: h, context: context)
-        var core: [Float] = []
-        for i in 0..<n where mask.values[i] > 0.8 { core.append(lum(B, i)) }
-        guard core.count > 50 else { return image }
-        core.sort()
-        let med = max(1e-4, core[core.count / 2])
+        var coreB: [Float] = [], coreO: [Float] = []
+        var solid = [Float](repeating: 0, count: n)
+        for i in 0..<n where mask.values[i] > 0.5 {
+            solid[i] = 1
+            if mask.values[i] > 0.8 { coreB.append(lum(B, i)); coreO.append(lum(O, i)) }
+        }
+        guard coreB.count > 50 else { return image }
+        coreB.sort(); coreO.sort()
+        let med = max(1e-4, coreB[coreB.count / 2])
+        let hi = max(1e-4, coreO[Int(Float(coreO.count - 1) * 0.97)])
         let t = [color.r, color.g, color.b].map { Float(srgbToLinear(Double($0))) }
         let tY = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]
-        // Dark shades keep less of the bleach's contrast; light ones keep all of its texture.
-        let g = 0.8 + 0.4 * min(1, tY / 0.5)
-        let m = gaussian(mask.values, w: w, h: h, sigma: max(1, Float(max(w, h)) / 900))
+        let g = 0.95 + 0.25 * min(1, tY / 0.5)
+        let side = Float(max(w, h))
+        let m = gaussian(mask.values, w: w, h: h, sigma: max(1, side / 900))
+        let yO = (0..<n).map { lum(O, $0) }
+        let yOBlur = gaussian(yO, w: w, h: h, sigma: max(1, side / 250))
+        let edge = gaussian(solid, w: w, h: h, sigma: max(1, side / 200))
+        let own: Float = 0.12, sat: Float = 0.95
         var out = O
         for i in 0..<n where m[i] > 0.002 {
-            let k = powf(max(0.05, min(3, lum(B, i) / med)), g)
-            // Shine isn't fully saturated: the brightest strands drift toward the bleached base.
-            let hl = max(0, min(1, (k - 1.1) / 0.8)) * 0.4
-            let a = m[i] * amount
-            for c in 0..<3 {
-                let toned = t[c] * k * (1 - hl) + B[i * 4 + c] * hl * (tY / med)
-                out[i * 4 + c] = O[i * 4 + c] * (1 - a) + toned * a
-            }
+            let yB = lum(B, i)
+            var k = powf(max(0.05, min(3, yB / med)), g)
+            k *= powf(max(0.2, min(4, (yO[i] + 0.01) / (yOBlur[i] + 0.01))), 0.45)  // the photo's own strands
+            k *= 0.7 + 0.3 * max(0, min(1, edge[i] * 2 - 0.2))                       // deeper at edges
+            k = min(k, 1.6 - 0.6 * expf(-k))                                          // soft shoulder
+            var p = (0..<3).map { t[$0] * k * (1 - own) + B[i * 4 + $0] * (tY / med) * own }
+            let pY = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+            p = p.map { pY + ($0 - pY) * sat }
+            // The darkest roots stay dark; skin or background showing at the fuzzy edge stays as it was.
+            let rank = Float(lowerBound(coreB, yB)) / Float(coreB.count - 1)
+            let roots = max(0, min(1, (0.1 - rank) / 0.1)) * 0.35
+            let bright = max(0, min(1, (yO[i] - hi) / (hi * 0.6)))
+            let a = m[i] * (1 - max(roots, bright)) * amount
+            for c in 0..<3 { out[i * 4 + c] = O[i * 4 + c] * (1 - a) + p[c] * a }
         }
         return self.image(out, w: w, h: h).transformed(by: CGAffineTransform(translationX: image.extent.minX, y: image.extent.minY))
     }
