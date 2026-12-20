@@ -180,14 +180,32 @@ enum HairDye {
         let side = Float(max(w, h))
 
         if let target {
-            // Weight for the shade correction: the hair itself, softened.
-            let hw = gaussian(hm.values.map { min(1, max(0, ($0 - 0.25) / 0.6)) }, w: w, h: h, sigma: max(1, side / 300))
-            var ch: [[Float]] = [[], [], []]
-            for i in 0..<n where hm.values[i] > 0.8 { for c in 0..<3 { ch[c].append(A[i * 4 + c]) } }
-            let med = ch.map { col -> Float in
-                let s = col.sorted()
-                return s.isEmpty ? 0 : s[s.count / 2]
+            // Weight for the shade correction: the original hair, softened, and only where the AI
+            // pixel really is hair (the AI often draws the cut a little smaller; correcting the
+            // background there would leave a glowing halo round the head).
+            var hw = gaussian(hm.values.map { min(1, max(0, ($0 - 0.25) / 0.6)) }, w: w, h: h, sigma: max(1, side / 300))
+            let near = dilate(hm.values, w: w, h: h, r: max(2, Int(side / 20)))
+            func median(_ keep: (Int) -> Bool) -> [Float] {
+                var ch: [[Float]] = [[], [], []]
+                for i in 0..<n where keep(i) { for c in 0..<3 { ch[c].append(A[i * 4 + c]) } }
+                return ch.map { col in
+                    let s = col.sorted()
+                    return s.isEmpty ? 0 : s[s.count / 2]
+                }
             }
+            let med = median { hm.values[$0] > 0.8 }
+            let bg = median { near[$0] > 0.5 && hm.values[$0] < 0.05 }
+            var span: Float = 0
+            for c in 0..<3 { span += (med[c] - bg[c]) * (med[c] - bg[c]) }
+            span = max(1e-3, span.squareRoot())
+            var hairLike = [Float](repeating: 0, count: n)
+            for i in 0..<n where hw[i] > 0.002 {
+                var d: Float = 0
+                for c in 0..<3 { let e = A[i * 4 + c] - bg[c]; d += e * e }
+                hairLike[i] = min(1, max(0, (d.squareRoot() / span - 0.25) / 0.35))
+            }
+            hairLike = gaussian(hairLike, w: w, h: h, sigma: max(1, side / 600))
+            for i in 0..<n { hw[i] *= hairLike[i] }
             let tgt = [target.r, target.g, target.b].map { Float(srgbToLinear(Double($0))) }
             let gain = shadeGain(median: med, target: tgt)
             for i in 0..<n where hw[i] > 0.002 {
