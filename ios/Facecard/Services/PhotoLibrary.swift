@@ -1,0 +1,107 @@
+import Photos
+import UIKit
+import Observation
+
+struct AlbumInfo: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let count: Int
+    let collection: PHAssetCollection?
+}
+
+@MainActor
+@Observable
+final class PhotoLibrary {
+    var status: PHAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    var assets: [PHAsset] = []
+    var albums: [AlbumInfo] = []
+    var selectedAlbum: AlbumInfo?
+    private let manager = PHCachingImageManager()
+
+    var hasAccess: Bool { status == .authorized || status == .limited }
+
+    func requestAccess() async {
+        status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        if hasAccess { reload() }
+    }
+
+    func reload() {
+        guard hasAccess else { return }
+        let opts = PHFetchOptions()
+        opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        let result: PHFetchResult<PHAsset>
+        if let c = selectedAlbum?.collection {
+            result = PHAsset.fetchAssets(in: c, options: opts)
+        } else {
+            result = PHAsset.fetchAssets(with: opts)
+        }
+        var list: [PHAsset] = []
+        list.reserveCapacity(min(result.count, 3000))
+        result.enumerateObjects { a, i, stop in
+            list.append(a)
+            if i >= 2999 { stop.pointee = true }
+        }
+        assets = list
+        loadAlbums()
+    }
+
+    private func loadAlbums() {
+        let opts = PHFetchOptions()
+        opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        var out: [AlbumInfo] = []
+        let smart: [PHAssetCollectionSubtype] = [.smartAlbumSelfPortraits, .smartAlbumFavorites, .smartAlbumScreenshots, .smartAlbumPanoramas]
+        for sub in smart {
+            PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: sub, options: nil).enumerateObjects { c, _, _ in
+                let n = PHAsset.fetchAssets(in: c, options: opts).count
+                if n > 0 { out.append(AlbumInfo(id: c.localIdentifier, title: c.localizedTitle ?? "Album", count: n, collection: c)) }
+            }
+        }
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { c, _, _ in
+            let n = PHAsset.fetchAssets(in: c, options: opts).count
+            if n > 0 { out.append(AlbumInfo(id: c.localIdentifier, title: c.localizedTitle ?? "Album", count: n, collection: c)) }
+        }
+        albums = out
+    }
+
+    var allPhotosCount: Int {
+        let opts = PHFetchOptions()
+        opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        return PHAsset.fetchAssets(with: opts).count
+    }
+
+    func thumbnail(for asset: PHAsset, side: CGFloat) async -> UIImage? {
+        await withCheckedContinuation { cont in
+            let o = PHImageRequestOptions()
+            o.deliveryMode = .highQualityFormat
+            o.isNetworkAccessAllowed = true
+            o.resizeMode = .fast
+            manager.requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: o) { img, _ in
+                cont.resume(returning: img)
+            }
+        }
+    }
+
+    func fullImage(for asset: PHAsset, maxEdge: CGFloat = 2048) async -> UIImage? {
+        await withCheckedContinuation { cont in
+            let o = PHImageRequestOptions()
+            o.deliveryMode = .highQualityFormat
+            o.isNetworkAccessAllowed = true
+            o.resizeMode = .exact
+            let target = ImageMath.fit(CGSize(width: asset.pixelWidth, height: asset.pixelHeight), maxEdge: maxEdge)
+            PHImageManager.default().requestImage(for: asset, targetSize: target, contentMode: .aspectFit, options: o) { img, _ in
+                cont.resume(returning: img)
+            }
+        }
+    }
+
+    static func saveToPhotos(_ image: UIImage) async throws {
+        let st = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard st == .authorized || st == .limited else {
+            throw NSError(domain: "Facecard", code: 1, userInfo: [NSLocalizedDescriptionKey: "Allow Facecard to add photos in Settings to save your edit."])
+        }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetChangeRequest.creationRequestForAsset(from: image)
+        }
+    }
+}

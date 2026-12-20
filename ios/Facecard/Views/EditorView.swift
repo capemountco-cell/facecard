@@ -1,0 +1,360 @@
+import SwiftUI
+import SwiftData
+
+struct EditorView: View {
+    @Bindable var model: EditorModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    @AppStorage("interfaceGender") private var gender: InterfaceGender = .female
+    @AppStorage("aiConsent") private var aiConsent = false
+    @AppStorage("genderTipShown") private var genderTipShown = false
+    @State private var pendingAI: ToolOption?
+    @State private var confirmDelete = false
+    @State private var showTip = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            canvas
+            if let tool = model.activeTool {
+                ToolPanel(model: model, tool: tool, choose: choose)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else {
+                toolTray.transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .overlay(alignment: .top) { if showTip { genderTip.padding(.top, 58) } }
+        .overlay(alignment: .bottom) {
+            if let t = model.toast { Toast(text: t).padding(.bottom, 140).transition(.opacity) }
+        }
+        .animation(.snappy(duration: 0.25), value: model.activeTool)
+        .animation(.easeInOut, value: model.toast)
+        .task {
+            await model.analyze()
+            if !genderTipShown { withAnimation { showTip = true }; genderTipShown = true }
+        }
+        .sheet(item: $pendingAI) { option in
+            ConsentSheet {
+                aiConsent = true
+                pendingAI = nil
+                model.select(option)
+            } decline: { pendingAI = nil }
+            .presentationDetents([.large])
+            .interactiveDismissDisabled()
+        }
+        .confirmationDialog("Delete this project?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Project", role: .destructive) { deleteProject() }
+        } message: { Text("The photo in your Photos library is not affected.") }
+        .statusBarHidden(false)
+    }
+
+    // MARK: Top bar
+
+    @ViewBuilder private var topBar: some View {
+        HStack(spacing: 10) {
+            if let tool = model.activeTool {
+                Color.clear.frame(width: 72, height: 44)
+                Spacer()
+                Text(tool.title).font(.system(size: 17, weight: .semibold))
+                Spacer()
+            } else {
+                CircleIconButton(symbol: "chevron.left") { close() }.accessibilityLabel("Back")
+                HStack(spacing: 0) {
+                    Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44) }
+                        .disabled(!model.history.canUndo).accessibilityLabel("Undo")
+                    Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 44, height: 44) }
+                        .disabled(!model.history.canRedo).accessibilityLabel("Redo")
+                }
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.black)
+                .background(Capsule().fill(.white))
+                .overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.5))
+                Spacer()
+                moreMenu
+            }
+            Button { Task { await model.saveToPhotos() } } label: {
+                Text("Save").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 16).frame(minWidth: 72, minHeight: 44)
+                    .background(Capsule().fill(.white))
+                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+            .disabled(model.busyMessage != nil)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Picker("Interface", selection: $gender) {
+                ForEach(InterfaceGender.allCases) { Label("\($0.rawValue) interface", systemImage: $0 == .female ? "figure.dress.line.vertical.figure" : "figure.stand").tag($0) }
+            }
+            ShareLink(item: Image(uiImage: model.image), preview: SharePreview("Facecard edit", image: Image(uiImage: model.image))) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            Button { model.startOver() } label: { Label("Start Over", systemImage: "arrow.counterclockwise") }
+            Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Project", systemImage: "trash") }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.black)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.white))
+                .overlay(Circle().stroke(Theme.hairline, lineWidth: 0.5))
+        }
+        .accessibilityLabel("More")
+    }
+
+    // MARK: Canvas
+
+    private var canvas: some View {
+        GeometryReader { geo in
+            let img = model.displayImage
+            let frame = ImageMath.aspectFitRect(imageSize: img.size, in: CGRect(origin: .zero, size: geo.size))
+            ZStack {
+                Theme.background
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: geo.size.width, height: geo.size.height)
+                if model.activeTool != nil {
+                    healMarkers(in: frame)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .local) { p in
+                guard model.activeTool == .retouch, model.selected == .retouch(.heal),
+                      let n = ImageMath.normalizedPoint(p, inImageRect: frame) else { return }
+                model.addHealSpot(n)
+            }
+            .onLongPressGesture(minimumDuration: 0.15, maximumDistance: 30, perform: {}, onPressingChanged: { pressing in
+                if model.activeTool == nil { model.comparing = pressing }
+            })
+            .overlay { if let msg = model.busyMessage { BusyOverlay(message: msg) } }
+            .overlay(alignment: .top) {
+                if let err = model.errorMessage {
+                    ErrorBanner(text: err) { model.errorMessage = nil }.padding(12)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                if model.comparing { Text(model.activeTool == nil ? "Original" : "Before")
+                    .font(.system(size: 13, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Capsule().fill(.white.opacity(0.9))).padding(14) }
+            }
+            .overlay { if model.activeTool != nil { canvasControls } }
+        }
+        .clipped()
+    }
+
+    private func healMarkers(in frame: CGRect) -> some View {
+        ForEach(Array(model.healSpots.enumerated()), id: \.offset) { _, p in
+            Circle().stroke(.white, lineWidth: 2).frame(width: 26, height: 26)
+                .shadow(radius: 2)
+                .position(x: frame.minX + p.x * frame.width, y: frame.minY + (1 - p.y) * frame.height)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var canvasControls: some View {
+        VStack {
+            HStack {
+                Spacer()
+                OverlayButton(symbol: "eraser") { model.resetSelection() }.accessibilityLabel("Reset")
+            }
+            Spacer()
+            HStack(alignment: .center) {
+                Color.clear.frame(width: 44, height: 44)
+                Spacer()
+                if model.activeTool?.usesStrength == true, model.selected != .original {
+                    StrengthPicker(value: model.strength) { model.setStrength($0) }
+                }
+                Spacer()
+                Image(systemName: "rectangle.split.2x1")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.white.opacity(0.92)))
+                    .onLongPressGesture(minimumDuration: 0, maximumDistance: 40, perform: {}, onPressingChanged: { model.comparing = $0 })
+                    .accessibilityLabel("Hold to compare")
+            }
+        }
+        .padding(12)
+    }
+
+    // MARK: Tool tray
+
+    private var toolTray: some View {
+        VStack(spacing: 6) {
+            Capsule().fill(Color.black.opacity(0.15)).frame(width: 36, height: 5).padding(.top, 8)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ToolKind.tray(for: gender)) { tool in
+                        Button { model.open(tool) } label: { ToolButton(tool: tool) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            .padding(.bottom, 10)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Theme.tray.ignoresSafeArea(edges: .bottom))
+    }
+
+    private var genderTip: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "arrow.left.arrow.right.circle").font(.system(size: 30)).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Interface Gender Switch").font(.system(size: 16, weight: .semibold))
+                Text("Tap ••• to switch the tool set if the editor shows the wrong tools for you.")
+                    .font(.system(size: 14)).foregroundStyle(.black.opacity(0.7))
+            }
+            Spacer(minLength: 0)
+            Button { withAnimation { showTip = false } } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.gray)
+                    .frame(width: 28, height: 28).background(Circle().fill(.black.opacity(0.06)))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Dismiss tip")
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 24).fill(.regularMaterial))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .padding(.horizontal, 12)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .task { try? await Task.sleep(for: .seconds(6)); withAnimation { showTip = false } }
+    }
+
+    // MARK: Actions
+
+    private func choose(_ option: ToolOption) {
+        if case .ai = option, !aiConsent { pendingAI = option; return }
+        model.select(option)
+    }
+
+    private func close() {
+        try? context.save()
+        dismiss()
+    }
+
+    private func deleteProject() {
+        ImageStore.shared.delete(model.project.allFiles)
+        context.delete(model.project)
+        try? context.save()
+        dismiss()
+    }
+}
+
+struct ToolButton: View {
+    let tool: ToolKind
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: tool.symbol)
+                    .font(.system(size: 26, weight: .light))
+                    .foregroundStyle(.black.opacity(0.85))
+                    .frame(width: 48, height: 40)
+                if tool.isAI {
+                    Image(systemName: "sparkle").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.brand)
+                        .offset(x: 2, y: -2)
+                }
+            }
+            Text(tool.title).font(.system(size: 12)).foregroundStyle(.black.opacity(0.8)).lineLimit(1)
+        }
+        .frame(width: 76, height: 76)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+struct OverlayButton: View {
+    let symbol: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.black)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(.white.opacity(0.92)))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct StrengthPicker: View {
+    let value: Strength
+    let onChange: (Strength) -> Void
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Strength.allCases) { s in
+                Button { onChange(s) } label: {
+                    Text(s.label)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(s == value ? .black : .white)
+                        .frame(width: 40, height: 36)
+                        .background(Circle().fill(s == value ? .white : .clear).frame(width: 34, height: 34))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Strength \(s.label)")
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(.black.opacity(0.35)))
+        .overlay(Capsule().stroke(.white.opacity(0.6), lineWidth: 1))
+    }
+}
+
+struct BusyOverlay: View {
+    let message: String
+    var body: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            VStack(spacing: 14) {
+                ProgressView().controlSize(.large)
+                Text(message).font(.system(size: 16, weight: .semibold))
+                Text("AI edits take up to a minute").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
+            }
+        }
+        .transition(.opacity)
+    }
+}
+
+struct ErrorBanner: View {
+    let text: String
+    let close: () -> Void
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            Text(text).font(.system(size: 14)).foregroundStyle(.black).frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.gray).frame(width: 32, height: 32) }
+                .accessibilityLabel("Dismiss")
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16).fill(.regularMaterial))
+        .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
+    }
+}
+
+struct ConsentSheet: View {
+    let agree: () -> Void
+    let decline: () -> Void
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "checkmark.shield.fill").font(.system(size: 44)).foregroundStyle(Theme.accent).padding(.top, 28)
+            Text("Content Processing Notice").font(.system(size: 26, weight: .bold)).multilineTextAlignment(.center)
+            ScrollView {
+                Text(LegalDoc.processing.body).font(.system(size: 15)).foregroundStyle(.black.opacity(0.8))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button("Agree", action: agree).buttonStyle(PrimaryButtonStyle())
+            Button("Decline", action: decline).font(.system(size: 17, weight: .semibold)).frame(minHeight: 44)
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 12)
+    }
+}

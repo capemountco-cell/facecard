@@ -1,0 +1,163 @@
+// Facecard AI endpoint (Supabase Edge Function "facecard-ai").
+// The iOS app sends a downscaled JPEG plus an effect id; the prompt is chosen
+// here from a fixed catalogue so the API key and prompts never live on device.
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const IDENTITY =
+  "Edit this photograph of a real person. Keep the exact same person: identity, facial structure, skin tone, eye colour, " +
+  "expression (unless asked), pose, camera angle, framing, clothing, lighting and background must stay the same. " +
+  "Result must be a natural, photorealistic photo with no added text, borders or watermarks. Only change the following: ";
+
+const CATALOGUE: Record<string, Record<string, string>> = {
+  beards: {
+    "Hipster": "give him a well-groomed full hipster beard with a styled moustache.",
+    "Shaved": "make him completely clean shaven with smooth skin where facial hair was.",
+    "Full Beard": "give him a thick, dense full beard about 3 cm long.",
+    "Goatee": "give him a neat goatee (chin beard and moustache only, shaved cheeks).",
+    "Stubble": "give him light, even three-day stubble.",
+    "Classic Beard": "give him a classic medium-length trimmed beard.",
+    "Short Beard": "give him a short, neatly trimmed boxed beard.",
+    "Beardstache": "give him a short beard with a prominent thicker moustache.",
+    "Stache": "give him only a thick moustache, rest of the face clean shaven.",
+  },
+  hairstyles: {
+    "Sleek Bun": "restyle the hair into a sleek, tight bun.",
+    "Butterfly Cut": "restyle the hair into a voluminous layered butterfly cut.",
+    "Glam Blowout": "restyle the hair into a glossy voluminous glam blowout.",
+    "Big Waves": "restyle the hair into long, big loose waves.",
+    "Box Braids": "restyle the hair into long box braids.",
+    "High Ponytail": "restyle the hair into a sleek high ponytail.",
+    "French Bob": "restyle the hair into a chin-length French bob with bangs.",
+    "Pixie Cut": "restyle the hair into a short pixie cut.",
+    "Buzz Cut": "restyle the hair into a short even buzz cut.",
+    "Curly Top": "restyle the hair into a short cut with defined curls on top and faded sides.",
+    "Slick Back": "restyle the hair slicked back neatly.",
+    "Long Hair": "make the hair long, reaching past the shoulders, same colour.",
+  },
+  smiles: {
+    "Smile": "make the person smile naturally with closed lips.",
+    "Big Smile": "make the person give a big, natural toothy smile.",
+    "Grin": "make the person grin warmly showing teeth.",
+    "Neutral": "give the person a relaxed neutral expression.",
+  },
+  emotions: {
+    "Happy": "make the person look genuinely happy and joyful.",
+    "Surprised": "make the person look pleasantly surprised.",
+    "Laughing": "make the person laugh naturally.",
+    "Serious": "make the person look calm and serious.",
+    "Confident": "give the person a confident, slight smirk.",
+  },
+  age: {
+    "Younger": "make the person look about 10 years younger, natural skin.",
+    "Older": "make the person look about 20 years older, with natural ageing.",
+    "Senior": "make the person look like they are in their late seventies, with grey hair and natural wrinkles.",
+  },
+  gender: {
+    "Swap": "render the person as the opposite gender while keeping them recognisably the same individual.",
+  },
+  glasses: {
+    "Classic": "add classic thin black rectangular prescription glasses.",
+    "Round": "add round gold wire-frame glasses.",
+    "Aviator": "add aviator sunglasses with gold frames.",
+    "Sunglasses": "add stylish black sunglasses.",
+    "Cat-eye": "add elegant cat-eye glasses.",
+    "None": "remove any glasses from the face, showing the natural eyes.",
+  },
+  headshots: {
+    "Studio": "turn this into a professional studio headshot with a soft neutral grey backdrop and flattering studio lighting; dress in a dark blazer.",
+    "Corporate": "turn this into a corporate LinkedIn headshot, blurred modern office background, business attire, soft light.",
+    "Outdoor": "turn this into a professional outdoor portrait headshot with soft golden-hour light and creamy bokeh background.",
+    "Creative": "turn this into a creative editorial headshot with a warm-toned solid colour backdrop and soft directional light.",
+  },
+  remover: {
+    "Photobombers": "remove any other people in the background, filling the area naturally.",
+    "Distractions": "remove small distracting objects, litter and clutter from the background.",
+    "Text & Logos": "remove visible text, logos and signs from the background and clothing.",
+  },
+  hair: {
+    "Volume": "give the hair more volume and body, same style and colour.",
+    "Smooth": "make the hair smooth, sleek and frizz-free, same style and colour.",
+    "Fuller": "make the hairline and hair look fuller and denser.",
+  },
+};
+
+const MAX_BYTES = 6 * 1024 * 1024;
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+}
+
+function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const key = Deno.env.get("FACECARD_OPENAI_API_KEY") ?? Deno.env.get("OPENAI_API_KEY");
+
+  if (req.method === "GET") {
+    // Health + catalogue (lets the app check the server is reachable/configured).
+    const catalogue = Object.fromEntries(Object.entries(CATALOGUE).map(([k, v]) => [k, Object.keys(v)]));
+    return json({ ok: true, configured: !!key, catalogue });
+  }
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (!key) return json({ error: "AI server is not configured (missing OpenAI key)." }, 503);
+
+  let body: { image?: string; effect?: string; option?: string; size?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Invalid JSON body." }, 400);
+  }
+  const { image, effect, option } = body;
+  if (!image || !effect || !option) return json({ error: "image, effect and option are required." }, 400);
+  const instruction = CATALOGUE[effect]?.[option];
+  if (!instruction) return json({ error: `Unknown effect ${effect}/${option}.` }, 400);
+
+  let bytes: Uint8Array;
+  try {
+    bytes = b64ToBytes(image);
+  } catch {
+    return json({ error: "image must be base64-encoded JPEG or PNG." }, 400);
+  }
+  if (bytes.length > MAX_BYTES) return json({ error: "Image too large (max 6 MB)." }, 413);
+
+  const allowedSizes = ["1024x1024", "1024x1536", "1536x1024"];
+  const size = allowedSizes.includes(body.size ?? "") ? body.size! : "1024x1536";
+  const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
+
+  const form = new FormData();
+  form.append("model", Deno.env.get("FACECARD_IMAGE_MODEL") ?? "gpt-image-1");
+  form.append("prompt", IDENTITY + instruction);
+  form.append("size", size);
+  form.append("quality", Deno.env.get("FACECARD_IMAGE_QUALITY") ?? "medium");
+  form.append("input_fidelity", "high");
+  form.append("image", new Blob([bytes], { type: isPng ? "image/png" : "image/jpeg" }), isPng ? "photo.png" : "photo.jpg");
+
+  const started = Date.now();
+  const res = await fetch("https://api.openai.com/v1/images/edits", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+    body: form,
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.error("openai error", res.status, out?.error?.message);
+    const msg = res.status === 401
+      ? "The AI server's OpenAI key is invalid. Set a valid FACECARD_OPENAI_API_KEY secret in Supabase."
+      : out?.error?.message ?? `Upstream error ${res.status}`;
+    const status = res.status === 400 ? 422 : 502;
+    return json({ error: msg }, status);
+  }
+  const b64 = out?.data?.[0]?.b64_json;
+  if (!b64) return json({ error: "No image returned." }, 502);
+  return json({ image: b64, effect, option, ms: Date.now() - started });
+});

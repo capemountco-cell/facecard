@@ -1,0 +1,197 @@
+import XCTest
+import UIKit
+import CoreImage
+@testable import Facecard
+
+final class EditHistoryTests: XCTestCase {
+    func testUndoRedo() {
+        var h = EditHistory(0, limit: 10)
+        XCTAssertFalse(h.canUndo)
+        h.push(1); h.push(2)
+        XCTAssertEqual(h.current, 2)
+        XCTAssertEqual(h.undo(), 1)
+        XCTAssertEqual(h.current, 1)
+        XCTAssertTrue(h.canRedo)
+        XCTAssertEqual(h.redo(), 2)
+        XCTAssertNil(h.redo())
+    }
+
+    func testPushClearsRedo() {
+        var h = EditHistory("a")
+        h.push("b"); h.undo(); h.push("c")
+        XCTAssertFalse(h.canRedo)
+        XCTAssertEqual(h.current, "c")
+        XCTAssertEqual(h.undo(), "a")
+    }
+
+    func testLimit() {
+        var h = EditHistory(0, limit: 3)
+        for i in 1...10 { h.push(i) }
+        XCTAssertEqual(h.stepCount, 3)
+        h.undo(); h.undo(); h.undo()
+        XCTAssertEqual(h.current, 7)
+        XCTAssertNil(h.undo())
+    }
+
+    func testReset() {
+        var h = EditHistory(0)
+        h.push(1)
+        h.reset(to: 5)
+        XCTAssertEqual(h.current, 5)
+        XCTAssertFalse(h.canUndo)
+    }
+}
+
+final class ImageMathTests: XCTestCase {
+    func testCenteredCropSquareFromPortrait() {
+        let r = ImageMath.centeredCrop(size: CGSize(width: 1000, height: 2000), aspect: 1)
+        XCTAssertEqual(r, CGRect(x: 0, y: 500, width: 1000, height: 1000))
+    }
+
+    func testCenteredCropFromLandscape() {
+        let r = ImageMath.centeredCrop(size: CGSize(width: 1600, height: 900), aspect: 9.0 / 16.0)
+        XCTAssertEqual(r.height, 900)
+        XCTAssertEqual(r.width, 506)
+        XCTAssertEqual(r.midX, 800, accuracy: 1)
+    }
+
+    func testFitNeverUpscales() {
+        XCTAssertEqual(ImageMath.fit(CGSize(width: 400, height: 300), maxEdge: 2048), CGSize(width: 400, height: 300))
+        XCTAssertEqual(ImageMath.fit(CGSize(width: 4000, height: 3000), maxEdge: 2000), CGSize(width: 2000, height: 1500))
+    }
+
+    func testAISize() {
+        XCTAssertEqual(ImageMath.aiSize(for: CGSize(width: 768, height: 1024)), "1024x1536")
+        XCTAssertEqual(ImageMath.aiSize(for: CGSize(width: 1000, height: 1000)), "1024x1024")
+        XCTAssertEqual(ImageMath.aiSize(for: CGSize(width: 1600, height: 900)), "1536x1024")
+    }
+
+    func testAspectFitAndTapMapping() {
+        let r = ImageMath.aspectFitRect(imageSize: CGSize(width: 100, height: 200), in: CGRect(x: 0, y: 0, width: 300, height: 300))
+        XCTAssertEqual(r, CGRect(x: 75, y: 0, width: 150, height: 300))
+        let p = ImageMath.normalizedPoint(CGPoint(x: 150, y: 75), inImageRect: r)
+        XCTAssertEqual(p!.x, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(p!.y, 0.75, accuracy: 0.0001)   // flipped to bottom-left origin
+        XCTAssertNil(ImageMath.normalizedPoint(CGPoint(x: 10, y: 10), inImageRect: r))
+    }
+
+    func testFaceSquareStaysInBounds() {
+        let size = CGSize(width: 1000, height: 1500)
+        let sq = ImageMath.faceSquare(face: CGRect(x: 0.8, y: 0.85, width: 0.3, height: 0.2), size: size)
+        XCTAssertEqual(sq.width, sq.height, accuracy: 0.001)
+        XCTAssertTrue(CGRect(origin: .zero, size: size).insetBy(dx: -0.5, dy: -0.5).contains(sq))
+        let noFace = ImageMath.faceSquare(face: nil, size: size)
+        XCTAssertEqual(noFace.width, 1000)
+    }
+}
+
+final class CatalogTests: XCTestCase {
+    func testStrengthLevels() {
+        XCTAssertEqual(Strength.allCases.map(\.label), ["A", "B", "C", "D", "E"])
+        XCTAssertEqual(Strength.a.level, 0.2, accuracy: 1e-9)
+        XCTAssertEqual(Strength.e.level, 1.0, accuracy: 1e-9)
+    }
+
+    func testEveryToolHasOptions() {
+        for tool in ToolKind.allCases {
+            XCTAssertFalse(ToolCatalog.options(for: tool).isEmpty, "\(tool) has no options")
+        }
+    }
+
+    func testAIToolsMatchServerCatalogue() {
+        for tool in ToolKind.allCases where tool.isAI {
+            let names = ToolCatalog.options(for: tool).compactMap { o -> String? in
+                if case .ai(let e, let n) = o { XCTAssertEqual(e, tool.aiEffect); return n }
+                return nil
+            }
+            XCTAssertEqual(Set(names), Set(ToolCatalog.aiOptions[tool.rawValue] ?? []))
+        }
+    }
+
+    func testTrayDependsOnGender() {
+        XCTAssertTrue(ToolKind.tray(for: .male).contains(.beards))
+        XCTAssertFalse(ToolKind.tray(for: .female).contains(.beards))
+        XCTAssertTrue(ToolKind.tray(for: .female).contains(.makeup))
+    }
+
+    func testMaleHairstylesFirst() {
+        let opts = ToolCatalog.options(for: .hairstyles, gender: .male)
+        XCTAssertEqual(opts.first, .original)
+        let firstReal = opts.dropFirst().first?.title
+        XCTAssertTrue(["Buzz Cut", "Curly Top", "Slick Back"].contains(firstReal ?? ""))
+    }
+
+    func testAdjustmentsClampAndIdentity() {
+        var a = Adjustments()
+        XCTAssertTrue(a.isIdentity)
+        a[.contrast] = 3
+        XCTAssertEqual(a[.contrast], 1)
+        XCTAssertFalse(a.isIdentity)
+        a[.contrast] = 0
+        XCTAssertTrue(a.isIdentity)
+    }
+
+    func testRGBHex() {
+        let c = RGB(hex: 0xFF8000)
+        XCTAssertEqual(c.r, 1); XCTAssertEqual(c.g, 128.0 / 255.0, accuracy: 1e-6); XCTAssertEqual(c.b, 0)
+    }
+
+    func testProjectRecordsTools() {
+        let p = EditProject()
+        p.record(tool: "Retouch"); p.record(tool: "Filters"); p.record(tool: "Retouch")
+        XCTAssertEqual(p.appliedTools, ["Retouch", "Filters"])
+        XCTAssertTrue(p.currentFile.hasPrefix(p.id.uuidString))
+        XCTAssertEqual(Set(p.allFiles).count, 3)
+    }
+}
+
+final class AIClientTests: XCTestCase {
+    func testRequestEncoding() throws {
+        let req = try AIClient.makeRequest(jpeg: Data([1, 2, 3]), size: CGSize(width: 600, height: 900), effect: "beards", option: "Stubble")
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertEqual(req.url, AIClient.endpoint)
+        XCTAssertTrue(req.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") ?? false)
+        let body = try JSONDecoder().decode(AIClient.EditRequest.self, from: req.httpBody!)
+        XCTAssertEqual(body, AIClient.EditRequest(image: Data([1, 2, 3]).base64EncodedString(), effect: "beards", option: "Stubble", size: "1024x1536"))
+    }
+
+    func testParseSuccess() throws {
+        let payload = try JSONSerialization.data(withJSONObject: ["image": Data("hello".utf8).base64EncodedString()])
+        XCTAssertEqual(try AIClient.parse(data: payload, status: 200), Data("hello".utf8))
+    }
+
+    func testParseServerError() {
+        let payload = try! JSONSerialization.data(withJSONObject: ["error": "Unknown effect"])
+        XCTAssertThrowsError(try AIClient.parse(data: payload, status: 400)) { e in
+            XCTAssertEqual(e as? AIError, .server("Unknown effect"))
+        }
+    }
+
+    func testParseGarbage() {
+        XCTAssertThrowsError(try AIClient.parse(data: Data("nope".utf8), status: 200)) { e in
+            XCTAssertEqual(e as? AIError, .badResponse)
+        }
+    }
+
+    func testFitCropsToOriginalAspect() {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1024, height: 1536), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }())
+        let result = renderer.image { ctx in UIColor.red.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 1024, height: 1536)) }
+        let fitted = AIClient.fit(result, toAspectOf: CGSize(width: 900, height: 1200), maxEdge: 1200)
+        XCTAssertEqual(fitted.size.width / fitted.size.height, 0.75, accuracy: 0.01)
+        XCTAssertEqual(max(fitted.size.width, fitted.size.height), 1200, accuracy: 1)
+    }
+}
+
+final class ImageStoreTests: XCTestCase {
+    func testSaveLoadDelete() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = ImageStore(directory: dir)
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 10)).image { c in UIColor.blue.setFill(); c.fill(CGRect(x: 0, y: 0, width: 20, height: 10)) }
+        try store.save(img, name: "a.jpg")
+        XCTAssertTrue(store.exists("a.jpg"))
+        XCTAssertNotNil(store.load("a.jpg"))
+        store.delete(["a.jpg"])
+        XCTAssertFalse(store.exists("a.jpg"))
+        XCTAssertNil(store.load("a.jpg"))
+    }
+}
