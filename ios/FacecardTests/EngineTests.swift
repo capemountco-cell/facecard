@@ -111,7 +111,7 @@ final class EngineTests: XCTestCase {
         func redness(_ img: CIImage) -> Double {
             let avg = img.cropped(to: lips).applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: lips)])
             var px = [Float](repeating: 0, count: 4)
-            Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(origin: lips.origin, size: CGSize(width: 1, height: 1)),
+            Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(origin: avg.extent.origin, size: CGSize(width: 1, height: 1)),
                                            format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
             return Double(px[0]) - Double(px[1])
         }
