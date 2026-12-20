@@ -81,6 +81,7 @@ const CATALOGUE: Record<string, Record<string, string>> = {
   },
 };
 
+const DEFAULT_MODEL = "gpt-image-2.5-sunburst";
 const MAX_BYTES = 6 * 1024 * 1024;
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -106,7 +107,13 @@ Deno.serve(async (req) => {
   if (req.method === "GET") {
     // Health + catalogue (lets the app check the server is reachable/configured).
     const catalogue = Object.fromEntries(Object.entries(CATALOGUE).map(([k, v]) => [k, Object.keys(v)]));
-    return json({ ok: true, configured: !!key, catalogue });
+    let imageModels: string[] | undefined;
+    if (key && new URL(req.url).searchParams.has("models")) {
+      const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` } });
+      const m = await r.json().catch(() => ({}));
+      imageModels = (m?.data ?? []).map((x: { id: string }) => x.id).filter((id: string) => /image|dall/i.test(id)).sort();
+    }
+    return json({ ok: true, configured: !!key, model: Deno.env.get("FACECARD_IMAGE_MODEL") ?? DEFAULT_MODEL, imageModels, catalogue });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (!key) return json({ error: "AI server is not configured (missing OpenAI key)." }, 503);
@@ -135,11 +142,11 @@ Deno.serve(async (req) => {
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
 
   const form = new FormData();
-  form.append("model", Deno.env.get("FACECARD_IMAGE_MODEL") ?? "gpt-image-1");
+  form.append("model", Deno.env.get("FACECARD_IMAGE_MODEL") ?? DEFAULT_MODEL);
   form.append("prompt", IDENTITY + instruction);
   form.append("size", size);
   form.append("quality", Deno.env.get("FACECARD_IMAGE_QUALITY") ?? "medium");
-  form.append("input_fidelity", "high");
+  if (Deno.env.get("FACECARD_INPUT_FIDELITY")) form.append("input_fidelity", Deno.env.get("FACECARD_INPUT_FIDELITY")!);
   form.append("image", new Blob([bytes], { type: isPng ? "image/png" : "image/jpeg" }), isPng ? "photo.png" : "photo.jpg");
 
   const started = Date.now();
