@@ -1,16 +1,18 @@
 import CoreImage
 import Vision
 
-/// Runs Vision on a working image: face landmarks + person segmentation.
+/// Runs Vision on a working image: face landmarks, person segmentation and hair segmentation.
 enum FaceAnalyzer {
     struct Result {
         var face: FaceGeometry?
         var personMask: CGImage?
+        /// 512×512 gray, white = hair (see HairSegmentation).
+        var hairMask: CGImage?
     }
 
     static func analyze(_ cgImage: CGImage) async -> Result {
         await Task.detached(priority: .userInitiated) {
-            Result(face: detectFace(cgImage), personMask: segmentPerson(cgImage))
+            Result(face: detectFace(cgImage), personMask: segmentPerson(cgImage), hairMask: HairSegmentation.segment(cgImage))
         }.value
     }
 

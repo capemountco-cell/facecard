@@ -32,16 +32,6 @@ enum AIComposite {
         }
         ai = ai.clampedToExtent().cropped(to: extent)
 
-        // Hair colour: blend through the hair itself (original ∪ result), nothing else changes.
-        if effect == "hairColors", let hair = hairUnion(original: og, ai: ai, extent: extent, faceWidth: face.rect(in: size).width) {
-            debugStage?("final", hair)
-            let out = ai.applyingFilter("CIBlendWithMask", parameters: [
-                kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: hair,
-            ]).cropped(to: extent)
-            guard let cg = Renderer.shared.cgImage(out) else { return result }
-            return UIImage(cgImage: cg)
-        }
-
         // 2. Region mask (white = take the AI pixels).
         var mask = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather)
         if let floor = region.floorY {
@@ -117,24 +107,6 @@ enum AIComposite {
             .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2])
         let grown = opened.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(3, faceWidth * 0.06)])
         return grown.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2, faceWidth * 0.04))).cropped(to: extent)
-    }
-
-    /// Hair in the original ∪ hair in the aligned result (the dye can make strands visible that the
-    /// model missed on dark hair), sharpened, grown a touch and softened. Nil without the hair model.
-    static func hairUnion(original: CGImage, ai: CIImage, extent: CGRect, faceWidth: CGFloat) -> CIImage? {
-        guard let a = HairSegmentation.segment(original),
-              let aiCG = Renderer.shared.cgImage(ai), let b = HairSegmentation.segment(aiCG) else { return nil }
-        let union = MaskBuilder.resized(a, to: extent)
-            .applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: MaskBuilder.resized(b, to: extent)])
-        // (p - 0.1) / 0.8, clamped: confident hair is fully replaced, doubtful edges fade out.
-        let curve = union.applyingFilter("CIColorMatrix", parameters: [
-            "inputRVector": CIVector(x: 1.25, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: 1.25, z: 0, w: 0),
-            "inputBVector": CIVector(x: 0, y: 0, z: 1.25, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
-            "inputBiasVector": CIVector(x: -0.125, y: -0.125, z: -0.125, w: 0),
-        ]).applyingFilter("CIColorClamp")
-        let side = max(extent.width, extent.height)
-        return curve.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(1.5, side / 400)])
-            .clampedToExtent().applyingGaussianBlur(sigma: Double(max(1, side / 500))).cropped(to: extent)
     }
 
     /// Person outline of the original ∪ the aligned result, grown a little (thin hair strands are

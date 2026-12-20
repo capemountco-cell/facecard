@@ -89,7 +89,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
     /// Server effect id, nil for on-device tools.
     var aiEffect: String? {
         switch self {
-        case .beards, .hairstyles, .hairColors, .smiles, .emotions, .age, .gender, .glasses, .headshots, .remover, .hair:
+        case .beards, .hairstyles, .smiles, .emotions, .age, .gender, .glasses, .headshots, .remover, .hair:
             return rawValue
         default: return nil
         }
@@ -100,7 +100,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
     /// Whether the A–E strength picker applies.
     var usesStrength: Bool {
         switch self {
-        case .retouch, .makeup, .reshape, .filters, .glow, .blur: return true
+        case .retouch, .makeup, .hairColors, .reshape, .filters, .glow, .blur: return true
         default: return false
         }
     }
@@ -166,6 +166,29 @@ enum MakeupLook: String, CaseIterable, Codable {
         case .boldRed: return RGB(hex: 0x4A3530)
         case .rose: return RGB(hex: 0xA8707A)
         default: return nil
+        }
+    }
+}
+
+enum HairShade: String, CaseIterable, Codable {
+    case black = "Black", brown = "Brown", auburn = "Auburn", honeyBlonde = "Honey Blonde", blonde = "Blonde",
+         platinum = "Platinum", red = "Red", pink = "Pink", purple = "Purple", blue = "Blue", lime = "Lime Green",
+         mint = "Mint", silver = "Silver"
+    var color: RGB {
+        switch self {
+        case .black: return RGB(hex: 0x1A1412)
+        case .brown: return RGB(hex: 0x6B452A)
+        case .auburn: return RGB(hex: 0x9A4522)
+        case .honeyBlonde: return RGB(hex: 0xC9A15C)
+        case .blonde: return RGB(hex: 0xE2C27E)
+        case .platinum: return RGB(hex: 0xECE6D6)
+        case .red: return RGB(hex: 0xC0241E)
+        case .pink: return RGB(hex: 0xF07EB0)
+        case .purple: return RGB(hex: 0x8658D0)
+        case .blue: return RGB(hex: 0x2F6FE0)
+        case .lime: return RGB(hex: 0x9FD82C)
+        case .mint: return RGB(hex: 0x8FD9B0)
+        case .silver: return RGB(hex: 0xC8CCD4)
         }
     }
 }
@@ -241,6 +264,7 @@ enum ToolOption: Hashable, Codable {
     case original
     case retouch(RetouchMode)
     case makeup(MakeupLook)
+    case hairColor(HairShade)
     case reshape(ReshapeKind)
     case filter(FilterPreset)
     case glow(GlowStyle)
@@ -255,6 +279,7 @@ enum ToolOption: Hashable, Codable {
         case .original: return "Original"
         case .retouch(let m): return m.rawValue
         case .makeup(let m): return m.rawValue
+        case .hairColor(let h): return h.rawValue
         case .reshape(let r): return r.rawValue
         case .filter(let f): return f.rawValue
         case .glow(let g): return g.rawValue
@@ -285,8 +310,6 @@ enum ToolCatalog {
         "headshots": ["Studio", "Corporate", "Outdoor", "Creative"],
         "remover": ["Photobombers", "Distractions", "Text & Logos"],
         "hair": ["Volume", "Smooth", "Fuller"],
-        "hairColors": ["Blonde", "Platinum", "Honey Blonde", "Lime Green", "Mint", "Pink", "Purple", "Blue", "Red",
-                       "Auburn", "Brown", "Black", "Silver"],
     ]
 
     /// Hairstyles listed first for the masculine tool set.
@@ -307,6 +330,7 @@ enum ToolCatalog {
         switch tool {
         case .retouch: return [.original] + RetouchMode.allCases.map { .retouch($0) }
         case .makeup: return [.original] + MakeupLook.allCases.map { .makeup($0) }
+        case .hairColors: return [.original] + HairShade.allCases.map { .hairColor($0) }
         case .reshape: return [.original] + ReshapeKind.allCases.map { .reshape($0) }
         case .filters: return [.original] + FilterPreset.allCases.map { .filter($0) }
         case .glow: return [.original] + GlowStyle.allCases.map { .glow($0) }

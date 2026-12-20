@@ -133,7 +133,7 @@ struct Tip: Identifiable {
     static let all: [Tip] = [
         Tip(id: "strength", title: "Pick the Strength", summary: "Most tools have an A–E picker. A is subtle, E is the strongest version of the effect.",
             symbol: "dial.medium",
-            body: "Open a tool such as Retouch, Makeup or Filters and choose an option. Use the A–E picker above the options to set the strength: A is the most subtle and E the strongest. Thumbnails update to match."),
+            body: "Open a tool such as Retouch, Makeup or Hair colors and choose an option. Use the A–E picker above the options to set the strength: A is the most subtle and E the strongest. Thumbnails update to match."),
         Tip(id: "compare", title: "Compare Before & After", summary: "Press and hold the photo, or the split button, to see what you started with.",
             symbol: "rectangle.split.2x1",
             body: "In the editor, press and hold anywhere on the photo to see the original. Inside a tool, hold the split button in the bottom-right corner of the photo to compare with the version before that tool."),

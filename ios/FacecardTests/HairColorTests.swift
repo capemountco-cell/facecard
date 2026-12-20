@@ -3,8 +3,8 @@ import CoreImage
 import UIKit
 @testable import Facecard
 
-/// Hair colour: the on-device hair model must match the original MediaPipe model, and the AI
-/// result must be blended in through the hair only.
+/// Hair colour: the on-device hair model must match the original MediaPipe model, and dyeing
+/// must change the hair only. Also writes before/after images to SCREENSHOT_DIR for review.
 final class HairColorTests: XCTestCase {
     static let fixtures = ["short-afro", "coily", "landscape-centred", "square", "portrait"]
 
@@ -47,65 +47,81 @@ final class HairColorTests: XCTestCase {
         }
     }
 
-    /// The AI result changes the hair *and* (as image models do) drifts everywhere else; the
-    /// composite must keep the hair from the result and every pixel away from the hair original.
-    func testCompositeKeepsEverythingButTheHair() throws {
-        let photo = try fixture("short-afro").normalized(maxEdge: 600)
+    func testDyeChangesOnlyTheHair() throws {
+        let photo = try fixture("square").normalized(maxEdge: 600)
         let cg = try XCTUnwrap(photo.cgImage)
-        let face = try XCTUnwrap(FaceAnalyzer.detectFace(cg))
         let seg = try XCTUnwrap(HairSegmentation.segment(cg))
-        let extent = CGRect(x: 0, y: 0, width: cg.width, height: cg.height)
-        let base = CIImage(cgImage: cg)
-        // Fake "AI": everything brighter and warmer (drift), hair turned bright green.
-        let drift = base.applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: 0.08, kCIInputSaturationKey: 1.3])
-        let green = CIImage(color: CIColor(red: 0.55, green: 0.85, blue: 0.15)).cropped(to: extent)
-        let hairMask = MaskBuilder.resized(seg, to: extent)
-        let fake = green.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: drift, kCIInputMaskImageKey: hairMask])
-        let fakeUI = UIImage(cgImage: try XCTUnwrap(Renderer.shared.cgImage(fake.cropped(to: extent))))
-        let out = AIComposite.compose(original: photo, result: fakeUI, face: face, effect: "hairColors", option: "Lime Green")
-        let a = rgba(cg), b = rgba(try XCTUnwrap(out.cgImage))
-        let m = HairColorTests.grayFull(seg, width: cg.width, height: cg.height)
-        var farMax = 0, hairG = 0.0, hairR = 0.0, n = 0.0
+        let face = FaceAnalyzer.detectFace(cg)
+        let input = EditInput(image: CIImage(cgImage: cg), face: face, hairMask: seg)
+        let out = try XCTUnwrap(Renderer.shared.cgImage(EffectEngine.apply(.hairColor(.lime), level: 1, to: input)))
+        let mask = try XCTUnwrap(HairDye.mask(from: seg, width: cg.width, height: cg.height, face: face?.rect(in: CGSize(width: cg.width, height: cg.height))))
+        let a = rgba(cg), b = rgba(out)
+        XCTAssertEqual(a.count, b.count)
+        var outsideMax = 0, hairG: Double = 0, hairR: Double = 0, hairB: Double = 0, n = 0.0
+        var before: [Double] = [], after: [Double] = []
         for i in 0..<(cg.width * cg.height) {
-            if m[i] < 0.01 && HairColorTests.farFromHair(m, i, w: cg.width, h: cg.height) {
-                for c in 0..<3 { farMax = max(farMax, abs(Int(a[i * 4 + c]) - Int(b[i * 4 + c]))) }
-            } else if m[i] > 0.95 {
-                hairR += Double(b[i * 4]); hairG += Double(b[i * 4 + 1]); n += 1
+            let m = mask.values[i]
+            if m == 0 {
+                for c in 0..<3 { outsideMax = max(outsideMax, abs(Int(a[i * 4 + c]) - Int(b[i * 4 + c]))) }
+            } else if m > 0.9 {
+                hairR += Double(b[i * 4]); hairG += Double(b[i * 4 + 1]); hairB += Double(b[i * 4 + 2]); n += 1
+                func lum(_ p: [UInt8]) -> Double { 0.2126 * Double(p[i * 4]) + 0.7152 * Double(p[i * 4 + 1]) + 0.0722 * Double(p[i * 4 + 2]) }
+                before.append(lum(a)); after.append(lum(b))
             }
         }
-        print("HAIR composite: far-from-hair max diff \(farMax), hair mean R \(hairR / n) G \(hairG / n)")
-        XCTAssertLessThanOrEqual(farMax, 1, "face, skin, clothes and background stay original")
-        XCTAssertGreaterThan(n, 500)
-        XCTAssertGreaterThan(hairG / n, 150, "hair takes the AI colour")
+        print("HAIR dye: outside max diff \(outsideMax), hair mean RGB \(hairR / n) \(hairG / n) \(hairB / n)")
+        XCTAssertLessThanOrEqual(outsideMax, 1, "pixels outside the hair must not change")
+        XCTAssertGreaterThan(n, 1000)
+        XCTAssertGreaterThan(hairG / n, hairR / n, "lime hair is green")
+        XCTAssertGreaterThan(hairG / n, hairB / n * 1.5, "lime hair is green")
+        XCTAssertGreaterThan(hairG / n, 90, "dark hair is lifted")
+        // The haircut's own light and shade carry over: brighter strands stay brighter.
+        let corr = correlation(before, after)
+        print("HAIR dye: texture correlation \(corr)")
+        XCTAssertGreaterThan(corr, 0.7, "strand texture is kept")
     }
 
-    func testHairColorsIsAnAITool() {
-        XCTAssertEqual(ToolKind.hairColors.aiEffect, "hairColors")
-        XCTAssertTrue(ToolCatalog.aiOptions["hairColors"]?.contains("Lime Green") ?? false)
-        XCTAssertTrue(ToolCatalog.aiOptions["hairColors"]?.contains("Platinum") ?? false)
+    func testRequiresHair() {
+        let input = EditInput(image: CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 10, height: 10)))
+        XCTAssertEqual(EffectEngine.requirementError(tool: .hairColors, input: input), .noHair)
     }
 
-    static func grayFull(_ cg: CGImage, width: Int, height: Int) -> [Float] {
-        var bytes = [UInt8](repeating: 0, count: width * height)
-        bytes.withUnsafeMutableBytes { buf in
-            let ctx = CGContext(data: buf.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
-                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
-            ctx.interpolationQuality = .high
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
-        }
-        return bytes.map { Float($0) / 255 }
-    }
-
-    /// No hair within a few percent of the image size (the blend edge is soft).
-    static func farFromHair(_ m: [Float], _ i: Int, w: Int, h: Int) -> Bool {
-        let r = max(4, max(w, h) / 40), x = i % w, y = i / w
-        for dy in stride(from: -r, through: r, by: max(1, r / 3)) {
-            for dx in stride(from: -r, through: r, by: max(1, r / 3)) {
-                let xx = x + dx, yy = y + dy
-                if xx >= 0, yy >= 0, xx < w, yy < h, m[yy * w + xx] > 0.02 { return false }
+    /// Before/after sheets for each sample photo, saved for review in the CI "screenshots" artifact.
+    func testWriteHairColorSheets() throws {
+        let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("screenshots")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let shades: [HairShade] = [.lime, .blonde, .platinum, .honeyBlonde, .pink, .blue]
+        for name in Self.fixtures {
+            let photo = try fixture(name).normalized(maxEdge: 700)
+            let cg = try XCTUnwrap(photo.cgImage)
+            let seg = try XCTUnwrap(HairSegmentation.segment(cg))
+            let input = EditInput(image: CIImage(cgImage: cg), face: FaceAnalyzer.detectFace(cg), hairMask: seg)
+            var tiles: [(String, UIImage)] = [("Original", photo)]
+            for s in shades {
+                let ui = try XCTUnwrap(Renderer.shared.uiImage(EffectEngine.apply(.hairColor(s), level: 1, to: input)))
+                tiles.append((s.rawValue, ui))
             }
+            let tw: CGFloat = 300, th = tw * photo.size.height / photo.size.width
+            let sheet = UIGraphicsImageRenderer(size: CGSize(width: tw * 4, height: th * 2)).image { _ in
+                for (i, t) in tiles.enumerated() {
+                    let r = CGRect(x: CGFloat(i % 4) * tw, y: CGFloat(i / 4) * th, width: tw, height: th)
+                    t.1.draw(in: r)
+                    let label = NSAttributedString(string: t.0, attributes: [
+                        .font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.white,
+                        .strokeColor: UIColor.black, .strokeWidth: -3])
+                    label.draw(at: CGPoint(x: r.minX + 8, y: r.minY + 6))
+                }
+            }
+            try sheet.jpegData(compressionQuality: 0.85)?.write(to: dir.appendingPathComponent("haircolor-\(name).jpg"))
         }
-        return true
+    }
+
+    private func correlation(_ x: [Double], _ y: [Double]) -> Double {
+        let n = Double(x.count), mx = x.reduce(0, +) / n, my = y.reduce(0, +) / n
+        var sxy = 0.0, sxx = 0.0, syy = 0.0
+        for i in 0..<x.count { sxy += (x[i] - mx) * (y[i] - my); sxx += (x[i] - mx) * (x[i] - mx); syy += (y[i] - my) * (y[i] - my) }
+        return sxy / max(1e-9, (sxx * syy).squareRoot())
     }
 
     private func rgba(_ cg: CGImage) -> [UInt8] {
