@@ -192,3 +192,22 @@ final class HairCompositeTests: XCTestCase {
         XCTAssertGreaterThan(change, 0.05, "hair area should take the edit")
     }
 }
+
+final class CompositeDiagnosticsTests: XCTestCase {
+    func testMaskStagesAreNotEmpty() throws {
+        let hero = try XCTUnwrap(UIImage(named: "OnboardingHero")?.normalized(maxEdge: 640))
+        let cg = try XCTUnwrap(hero.cgImage)
+        let extent = CGRect(x: 0, y: 0, width: cg.width, height: cg.height)
+        let base = CIImage(cgImage: cg)
+        let inv = base.applyingFilter("CIColorInvert").cropped(to: extent)
+        let gate = try XCTUnwrap(AIComposite.changeGate(ai: inv, base: base, extent: extent, faceWidth: 200))
+        let g = try XCTUnwrap(AIComposite.average(gate))
+        print("DIAG gate", g)
+        let hard = base.applyingFilter("CIColorThreshold", parameters: ["inputThreshold": 0.09])
+        print("DIAG threshold-only", AIComposite.average(hard) ?? [])
+        let person = AIComposite.personUnion(original: cg, ai: base, extent: extent, faceWidth: 200)
+        print("DIAG person", person.flatMap { AIComposite.average($0) } ?? [-1])
+        XCTAssertGreaterThan(g[0], 0.3)
+        if let p = person { XCTAssertGreaterThan(AIComposite.average(p)?[0] ?? 0, 0.1) }
+    }
+}
