@@ -178,6 +178,39 @@ enum HairDye {
         let O = pixels(CIImage(cgImage: original), w: w, h: h, context: context)
         var A = pixels(ai, w: w, h: h, context: context)
         let side = Float(max(w, h))
+        func median(_ keep: (Int) -> Bool) -> [Float] {
+            var ch: [[Float]] = [[], [], []]
+            for i in 0..<n where keep(i) { for c in 0..<3 { ch[c].append(A[i * 4 + c]) } }
+            return ch.map { col in
+                let s = col.sorted()
+                return s.isEmpty ? 0 : s[s.count / 2]
+            }
+        }
+        // The AI's hair colour, before any correction.
+        let hairMedian = median { hm.values[$0] > 0.8 }
+
+        // Below the chin, only AI pixels that look like the AI's hair are taken: the hair model
+        // can take a dark jacket for hair, and the AI's jacket is never placed exactly.
+        var belowGate = [Float](repeating: 1, count: n)
+        if let f = face {
+            let chinRow = Float(h) - Float(f.minY)
+            let fade = max(1, Float(f.height) * 0.15)
+            var ref: Float = 0
+            for c in 0..<3 { ref += hairMedian[c] * hairMedian[c] }
+            ref = max(0.06, ref.squareRoot())
+            for y in 0..<h {
+                let t = min(1, max(0, (Float(y) - chinRow) / fade))
+                guard t > 0 else { continue }
+                for x in 0..<w {
+                    let i = y * w + x
+                    var d: Float = 0
+                    for c in 0..<3 { let e = A[i * 4 + c] - hairMedian[c]; d += e * e }
+                    let like = 1 - min(1, max(0, (d.squareRoot() / ref - 0.5) / 0.5))
+                    belowGate[i] = 1 - t * (1 - like)
+                }
+            }
+            belowGate = gaussian(belowGate, w: w, h: h, sigma: max(1, side / 400))
+        }
 
         if let target {
             // Weight for the shade correction: the original hair, softened, and only where the AI
@@ -185,15 +218,7 @@ enum HairDye {
             // background there would leave a glowing halo round the head).
             var hw = gaussian(hm.values.map { min(1, max(0, ($0 - 0.25) / 0.6)) }, w: w, h: h, sigma: max(1, side / 300))
             let near = dilate(hm.values, w: w, h: h, r: max(2, Int(side / 20)))
-            func median(_ keep: (Int) -> Bool) -> [Float] {
-                var ch: [[Float]] = [[], [], []]
-                for i in 0..<n where keep(i) { for c in 0..<3 { ch[c].append(A[i * 4 + c]) } }
-                return ch.map { col in
-                    let s = col.sorted()
-                    return s.isEmpty ? 0 : s[s.count / 2]
-                }
-            }
-            let med = median { hm.values[$0] > 0.8 }
+            let med = hairMedian
             let bg = median { near[$0] > 0.5 && hm.values[$0] < 0.05 }
             var span: Float = 0
             for c in 0..<3 { span += (med[c] - bg[c]) * (med[c] - bg[c]) }
@@ -219,7 +244,7 @@ enum HairDye {
         let m = gaussian(grown, w: w, h: h, sigma: max(1, side / 90))
         var out = O
         for i in 0..<n where m[i] > 0.001 {
-            let k = min(1, m[i])
+            let k = min(1, m[i]) * belowGate[i]
             for c in 0..<3 { out[i * 4 + c] = O[i * 4 + c] * (1 - k) + A[i * 4 + c] * k }
         }
         return image(out, w: w, h: h)

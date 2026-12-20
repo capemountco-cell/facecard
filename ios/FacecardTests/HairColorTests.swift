@@ -133,6 +133,30 @@ final class HairColorTests: XCTestCase {
         try sheet.jpegData(compressionQuality: 0.85)?.write(to: dir.appendingPathComponent("haircolor-ai-short-afro.jpg"))
     }
 
+    /// The AI often reframes. When its picture is moved back into line, the strip it no longer
+    /// covers must show the original photo, never stretched edge pixels.
+    func testShiftedAIResultLeavesTheBottomUntouched() throws {
+        let photo = try fixture("short-afro")
+        let cg = try XCTUnwrap(photo.cgImage)
+        let face = try XCTUnwrap(FaceAnalyzer.detectFace(cg))
+        let raw = try fixture("short-afro-ai-platinum")
+        // The AI picture with everything moved down 8% and zoomed out a little (bottom cut off).
+        let s = raw.size
+        let shifted = UIGraphicsImageRenderer(size: s).image { ctx in
+            UIColor.gray.setFill(); ctx.fill(CGRect(origin: .zero, size: s))
+            raw.draw(in: CGRect(x: s.width * 0.04, y: s.height * 0.08, width: s.width * 0.92, height: s.height * 0.92))
+        }
+        let out = try XCTUnwrap(AIComposite.compose(original: photo, result: shifted, face: face, effect: "hairColors", option: "Platinum").cgImage)
+        let o = rgba(cg), p = rgba(out)
+        let w = cg.width, h = cg.height
+        var worst = 0
+        for y in (h - h / 8)..<h { for x in 0..<w { for c in 0..<3 {
+            worst = max(worst, abs(Int(o[(y * w + x) * 4 + c]) - Int(p[(y * w + x) * 4 + c])))
+        } } }
+        print("HAIR shifted: bottom max diff \(worst)")
+        XCTAssertLessThanOrEqual(worst, 2, "the bottom of the photo stays the original")
+    }
+
     func testShadeGainKeepsShadowsAndHue() {
         // Dark mossy AI hair toward the lime reference: greener and lighter, but brightness capped at 2.2x.
         let g = HairDye.shadeGain(median: [0.10, 0.12, 0.03], target: [0.37, 0.47, 0.06])

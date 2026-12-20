@@ -18,7 +18,7 @@ enum AIComposite {
         let base = CIImage(cgImage: og)
 
         // 1. Result at the original's pixel size, lined up by face landmarks.
-        var ai = aligned(rg, to: face, size: size)
+        var ai = aligned(rg, to: face, size: size, base: base)
 
         // 2. Region mask (white = take the AI pixels).
         var mask = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather)
@@ -101,14 +101,16 @@ enum AIComposite {
     /// through the original hair outline (the haircut, face and background can't change).
     static func hairColor(original og: CGImage, result rg: CGImage, face: FaceGeometry, shade: String) -> UIImage? {
         let size = CGSize(width: og.width, height: og.height)
-        guard let out = HairDye.finishAIColor(original: og, ai: aligned(rg, to: face, size: size), face: face.rect(in: size),
+        guard let out = HairDye.finishAIColor(original: og, ai: aligned(rg, to: face, size: size, base: CIImage(cgImage: og)), face: face.rect(in: size),
                                               target: HairDye.referenceTarget(for: shade)),
               let cg = Renderer.shared.cgImage(out.cropped(to: CGRect(origin: .zero, size: size))) else { return nil }
         return UIImage(cgImage: cg)
     }
 
     /// The result scaled to `size` and mapped onto the original by face landmarks (the model often reframes).
-    static func aligned(_ rg: CGImage, to face: FaceGeometry, size: CGSize) -> CIImage {
+    /// Where the moved result no longer covers the frame, `base` (the original) shows instead of
+    /// stretched edge pixels, so nothing smeared can reach the photo.
+    static func aligned(_ rg: CGImage, to face: FaceGeometry, size: CGSize, base: CIImage? = nil) -> CIImage {
         let extent = CGRect(origin: .zero, size: size)
         var ai = CIImage(cgImage: rg)
         if ai.extent.size != size {
@@ -116,7 +118,11 @@ enum AIComposite {
         }
         if let resultCG = Renderer.shared.cgImage(ai), let resultFace = FaceAnalyzer.detectFace(resultCG),
            let fit = alignment(from: resultFace, to: face, size: size) {
-            ai = ai.clampedToExtent().transformed(by: fit.affine)
+            if let base {
+                ai = ai.transformed(by: fit.affine).composited(over: base)
+            } else {
+                ai = ai.clampedToExtent().transformed(by: fit.affine)
+            }
         }
         return ai.clampedToExtent().cropped(to: extent)
     }
