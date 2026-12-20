@@ -52,7 +52,30 @@ enum HairDye {
                 out[y * width + x] = m
             }
         }
-        return Mask(width: width, height: height, values: out)
+        // Grow a touch so the outermost dark strands are coloured too (no dark rim at the edge).
+        let r = max(2, max(width, height) / 400)
+        return Mask(width: width, height: height, values: dilate(out, w: width, h: height, r: r))
+    }
+
+    /// Max filter, square of radius `r` (separable).
+    static func dilate(_ src: [Float], w: Int, h: Int, r: Int) -> [Float] {
+        var tmp = src, out = src
+        for y in 0..<h {
+            let row = y * w
+            for x in 0..<w {
+                var m: Float = 0
+                for k in max(0, x - r)...min(w - 1, x + r) { m = max(m, src[row + k]) }
+                tmp[row + x] = m
+            }
+        }
+        for x in 0..<w {
+            for y in 0..<h {
+                var m: Float = 0
+                for k in max(0, y - r)...min(h - 1, y + r) { m = max(m, tmp[k * w + x]) }
+                out[y * w + x] = m
+            }
+        }
+        return out
     }
 
     /// The colour ramp from deepest shadow to brightest highlight, linear RGB.
