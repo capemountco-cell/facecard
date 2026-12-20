@@ -12,7 +12,7 @@ enum AIComposite {
     static func compose(original: UIImage, result: UIImage, face: FaceGeometry?, effect: String, option: String) -> UIImage {
         guard let face, let og = original.cgImage, let rg = result.cgImage else { return result }
         let size = CGSize(width: og.width, height: og.height)
-        if effect == "hairColors" { return hairColor(original: og, result: rg, face: face, shade: option) ?? result }
+        if effect == "hairColors", let out = hairColor(original: og, result: rg, face: face, shade: option) { return out }
         guard let region = AIBlendPlan.region(effect: effect, option: option, face: face, size: size) else { return result }
         let extent = CGRect(origin: .zero, size: size)
         let base = CIImage(cgImage: og)

@@ -87,8 +87,10 @@ enum AIBlendPlan {
         let feather = max(2, w * 0.07)
 
         switch effect {
-        case "hairstyles", "hair":
-            let long = longStyles.contains(option)
+        case "hairstyles", "hair", "hairColors":
+            // Hair colours normally blend through the hair mask (AIComposite.hairColor); this
+            // head region is the fallback when no hair is found.
+            let long = longStyles.contains(option) || effect == "hairColors"
             let head = long
                 ? ellipse(CGPoint(x: r.midX, y: r.midY - h * 0.1), w * 3.0, h * 4.6)
                 : ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.6), w * 2.2, h * 3.0)

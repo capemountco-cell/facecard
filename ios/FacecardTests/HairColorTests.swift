@@ -143,9 +143,12 @@ final class HairColorTests: XCTestCase {
         XCTAssertNil(HairDye.referenceTarget(for: "Pink"))
     }
 
-    /// True where no hair is within ~3% of the image side (outside the feathered blend).
+    /// True outside the reach of the hair blend.
     private func farFromHair(_ mask: HairDye.Mask, w: Int, h: Int) -> [Bool] {
-        let grown = HairDye.gaussian(mask.values, w: w, h: h, sigma: Float(max(w, h)) / 60)
+        // Same reach as the blend (grown by side/45, feathered by side/90), plus a margin.
+        let side = Float(max(w, h))
+        let wide = HairDye.dilate(mask.values, w: w, h: h, r: Int(side / 45) + 2)
+        let grown = HairDye.gaussian(wide, w: w, h: h, sigma: side / 60)
         return grown.map { $0 < 0.001 }
     }
 

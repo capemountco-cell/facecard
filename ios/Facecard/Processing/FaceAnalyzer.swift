@@ -23,9 +23,15 @@ enum FaceAnalyzer {
         guard let obs = request.results?.max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height }),
               let lm = obs.landmarks else { return nil }
         let bb = obs.boundingBox
+        let size = CGSize(width: cgImage.width, height: cgImage.height)
+        // Landmarks must lie on the face: Vision has been seen returning garbage points (far
+        // outside the image) for some regions; such a region is dropped and callers fall back.
+        let plausible = bb.insetBy(dx: -bb.width * 0.5, dy: -bb.height * 0.5)
         func conv(_ region: VNFaceLandmarkRegion2D?) -> [CGPoint]? {
-            guard let region else { return nil }
-            return region.normalizedPoints.map { CGPoint(x: bb.minX + CGFloat($0.x) * bb.width, y: bb.minY + CGFloat($0.y) * bb.height) }
+            guard let region, region.pointCount > 0 else { return nil }
+            let pts = region.pointsInImage(imageSize: size).map { CGPoint(x: $0.x / size.width, y: $0.y / size.height) }
+            guard pts.allSatisfy({ $0.x.isFinite && $0.y.isFinite && plausible.contains($0) }) else { return nil }
+            return pts
         }
         var regions: [FaceRegion: [CGPoint]] = [:]
         regions[.faceContour] = conv(lm.faceContour)
