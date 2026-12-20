@@ -130,9 +130,22 @@ final class AICompositeTests: XCTestCase {
         XCTAssertTrue(fit.isPlausible)
     }
 
-    func testWholeImageEffectsSkipCompositing() {
+    func testEveryCatalogueOptionIsComposited() {
         let face = FaceGeometry(boundingBox: CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), regions: [:])
-        XCTAssertNil(AIBlendPlan.region(effect: "headshots", option: "Studio", face: face, size: CGSize(width: 100, height: 100)))
+        for (effect, names) in ToolCatalog.aiOptions {
+            for name in names {
+                XCTAssertNotNil(AIBlendPlan.region(effect: effect, option: name, face: face, size: CGSize(width: 400, height: 400)),
+                                "\(effect)/\(name) must only change its own region")
+            }
+        }
+    }
+
+    func testEveryEffectHasARegion() {
+        let face = FaceGeometry(boundingBox: CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), regions: [:])
+        // Every tool has a region now (Headshots/Remover keep the face).
+        let head = AIBlendPlan.region(effect: "headshots", option: "Studio", face: face, size: CGSize(width: 100, height: 100))
+        XCTAssertNotNil(head); XCTAssertFalse(head!.exclude.isEmpty)
+        XCTAssertEqual(AIBlendPlan.region(effect: "remover", option: "Distractions", face: face, size: CGSize(width: 100, height: 100))?.person, .outside)
         XCTAssertNotNil(AIBlendPlan.region(effect: "hairstyles", option: "Buzz Cut", face: face, size: CGSize(width: 100, height: 100)))
     }
 

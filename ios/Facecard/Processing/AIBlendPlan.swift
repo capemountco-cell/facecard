@@ -48,12 +48,15 @@ enum AIBlendPlan {
         /// Only pixels above this y (bottom-left origin) may change; fades out below it.
         var floorY: CGFloat? = nil
         var floorFade: CGFloat = 0
+        /// Where AI pixels may land relative to the person outline.
+        var person: PersonRule = .inside
     }
+
+    enum PersonRule { case inside, outside, any }
 
     static let longStyles: Set<String> = ["Long Hair", "Big Waves", "Box Braids", "Glam Blowout", "Butterfly Cut", "High Ponytail"]
 
-    /// The editable region for an AI effect, or nil when the whole result should be used
-    /// (Headshots and Remover change the background by design).
+    /// The editable region for an AI effect. Every tool gets one, so nothing outside it changes.
     static func region(effect: String, option: String, face: FaceGeometry, size: CGSize) -> Region? {
         let r = face.rect(in: size)
         let w = r.width, h = r.height
@@ -108,6 +111,20 @@ enum AIBlendPlan {
             return Region(include: [ellipse(CGPoint(x: eyes.x, y: eyes.y + h * 0.02), w * 1.45, h * 0.6)], exclude: [], feather: feather * 0.8)
         case "age", "gender":
             return Region(include: [ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.35), w * 2.8, h * 3.6)], exclude: [], feather: feather)
+        case "remover":
+            // Only the background changes; the person stays exactly as photographed.
+            let all = MaskBuilder.Shape(kind: .polygon([CGPoint(x: -10, y: -10), CGPoint(x: size.width + 10, y: -10),
+                                                        CGPoint(x: size.width + 10, y: size.height + 10), CGPoint(x: -10, y: size.height + 10)]))
+            var region = Region(include: [all], exclude: faceOval().map { [$0] } ?? [], feather: feather * 0.5)
+            region.person = .outside
+            return region
+        case "headshots":
+            // New backdrop, clothes and light, but the face itself stays the original.
+            let all = MaskBuilder.Shape(kind: .polygon([CGPoint(x: -10, y: -10), CGPoint(x: size.width + 10, y: -10),
+                                                        CGPoint(x: size.width + 10, y: size.height + 10), CGPoint(x: -10, y: size.height + 10)]))
+            var region = Region(include: [all], exclude: faceOval().map { [$0] } ?? [], feather: feather * 0.6)
+            region.person = .any
+            return region
         default:
             return nil
         }

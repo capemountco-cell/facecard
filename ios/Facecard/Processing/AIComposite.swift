@@ -52,10 +52,23 @@ enum AIComposite {
         debugStage?("afterGate", mask)
         // The background stays the original: only pixels inside the person's outline (in the
         // original or in the result) may change, so removed hair is filled but nothing else moves.
-        if let person = personUnion(original: og, ai: ai, extent: extent, faceWidth: faceWidth),
-           let checked = validated(person, faceRect: face.rect(in: size), extent: extent) {
-            debugStage?("person", checked)
-            mask = MaskBuilder.multiply(mask, checked)
+        switch region.person {
+        case .inside:
+            if let person = personUnion(original: og, ai: ai, extent: extent, faceWidth: faceWidth),
+               let checked = validated(person, faceRect: face.rect(in: size), extent: extent) {
+                debugStage?("person", checked)
+                mask = MaskBuilder.multiply(mask, checked)
+            }
+        case .outside:
+            // Remover: keep the person (grown a little) exactly as photographed.
+            if let seg = FaceAnalyzer.segmentPerson(og),
+               let checked = validated(MaskBuilder.resized(seg, to: extent), faceRect: face.rect(in: size), extent: extent) {
+                let grown = checked.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(2, faceWidth * 0.03)])
+                    .clampedToExtent().applyingGaussianBlur(sigma: Double(max(1.5, faceWidth * 0.02))).cropped(to: extent)
+                mask = MaskBuilder.subtract(mask, grown)
+            }
+        case .any:
+            break
         }
 
         debugStage?("final", mask)
