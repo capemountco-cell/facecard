@@ -31,8 +31,17 @@ enum AIComposite {
 
         // 2. Region mask (white = take the AI pixels).
         var mask = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather)
+        if let floor = region.floorY {
+            let above = MaskBuilder.Shape(kind: .polygon([CGPoint(x: -10, y: floor), CGPoint(x: size.width + 10, y: floor),
+                                                          CGPoint(x: size.width + 10, y: size.height + 10), CGPoint(x: -10, y: size.height + 10)]))
+            mask = MaskBuilder.multiply(mask, MaskBuilder.mask(size: size, shapes: [above], feather: max(1, region.floorFade / 2)))
+        }
         if !region.exclude.isEmpty {
-            mask = MaskBuilder.subtract(mask, MaskBuilder.mask(size: size, shapes: region.exclude, feather: region.feather * 0.6))
+            mask = MaskBuilder.subtract(mask, MaskBuilder.mask(size: size, shapes: region.exclude, feather: region.feather * 0.4))
+        }
+        // Only where the AI really changed something: small drift elsewhere keeps the original.
+        if let gate = changeGate(ai: ai, base: base, extent: extent, faceWidth: face.rect(in: size).width) {
+            mask = MaskBuilder.multiply(mask, gate)
         }
 
         // 3. Colour match using a ring just outside the region, where both should agree.
@@ -53,6 +62,23 @@ enum AIComposite {
         ]).cropped(to: extent)
         guard let cg = Renderer.shared.cgImage(out) else { return result }
         return UIImage(cgImage: cg)
+    }
+
+    /// White where the aligned result differs clearly from the original, grown a little and softened.
+    static func changeGate(ai: CIImage, base: CIImage, extent: CGRect, faceWidth: CGFloat) -> CIImage? {
+        // Compare in sRGB (perceptual) so dark hair changes count as much as light ones.
+        let a = ai.applyingFilter("CILinearToSRGBToneCurve"), b = base.applyingFilter("CILinearToSRGBToneCurve")
+        let diff = a.applyingFilter("CIDifferenceBlendMode", parameters: [kCIInputBackgroundImageKey: b]).cropped(to: extent)
+        let k: CGFloat = 0.55   // ~max channel for coloured differences
+        let gray = diff.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: k, y: k, z: k, w: 0), "inputGVector": CIVector(x: k, y: k, z: k, w: 0),
+            "inputBVector": CIVector(x: k, y: k, z: k, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+        ])
+        let hard = gray.applyingFilter("CIColorThreshold", parameters: ["inputThreshold": 0.09])
+        let opened = hard.applyingFilter("CIMorphologyMinimum", parameters: [kCIInputRadiusKey: 2])
+            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2])
+        let grown = opened.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(3, faceWidth * 0.06)])
+        return grown.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2, faceWidth * 0.04))).cropped(to: extent)
     }
 
     /// Mean linear RGB of `image` weighted by `mask`.

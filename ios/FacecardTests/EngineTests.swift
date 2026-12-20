@@ -167,3 +167,28 @@ final class AICompositeTests: XCTestCase {
         XCTAssertLessThan(ce[0] / max(ce[2], 0.001), oe[0] / max(oe[2], 0.001) * 0.9, "eye band should carry the blue tint")
     }
 }
+
+final class HairCompositeTests: XCTestCase {
+    /// Hair edits must leave the face (brows to jaw) exactly as it was.
+    func testHairEditKeepsTheFace() throws {
+        let hero = try XCTUnwrap(UIImage(named: "OnboardingHero")?.normalized(maxEdge: 640))
+        let cg = try XCTUnwrap(hero.cgImage)
+        let face = try XCTUnwrap(FaceAnalyzer.detectFace(cg))
+        let size = CGSize(width: cg.width, height: cg.height)
+        // Fake result: colours inverted everywhere (a change the gate can't miss).
+        let tinted = CIImage(cgImage: cg).applyingFilter("CIColorInvert").cropped(to: CGRect(origin: .zero, size: size))
+        let fake = try XCTUnwrap(Renderer.shared.uiImage(tinted))
+        let out = AIComposite.compose(original: hero, result: fake, face: face, effect: "hairstyles", option: "Buzz Cut")
+        let outCI = CIImage(cgImage: try XCTUnwrap(out.cgImage)), orig = CIImage(cgImage: cg)
+        let nose = try XCTUnwrap(face.center(of: .nose, in: size))
+        let box = CGRect(x: nose.x - 15, y: nose.y - 15, width: 30, height: 30)
+        let a = try XCTUnwrap(AIComposite.average(orig.cropped(to: box))), b = try XCTUnwrap(AIComposite.average(outCI.cropped(to: box)))
+        for i in 0..<3 { XCTAssertEqual(a[i], b[i], accuracy: 0.004, "face must be untouched") }
+        // Above the head (hair/background) the tint comes through.
+        let r = face.rect(in: size)
+        let top = CGRect(x: r.midX - 20, y: min(size.height - 30, r.maxY + r.height * 0.35), width: 40, height: 20)
+        let ta = try XCTUnwrap(AIComposite.average(orig.cropped(to: top))), tb = try XCTUnwrap(AIComposite.average(outCI.cropped(to: top)))
+        let change = (0..<3).map { abs(ta[$0] - tb[$0]) }.max() ?? 0
+        XCTAssertGreaterThan(change, 0.05, "hair area should take the edit")
+    }
+}

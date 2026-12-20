@@ -45,6 +45,9 @@ enum AIBlendPlan {
         var include: [MaskBuilder.Shape]
         var exclude: [MaskBuilder.Shape]
         var feather: CGFloat
+        /// Only pixels above this y (bottom-left origin) may change; fades out below it.
+        var floorY: CGFloat? = nil
+        var floorFade: CGFloat = 0
     }
 
     static let longStyles: Set<String> = ["Long Hair", "Big Waves", "Box Braids", "Glam Blowout", "Butterfly Cut", "High Ponytail"]
@@ -69,15 +72,28 @@ enum AIBlendPlan {
             guard pts.count > 3 else { return nil }
             return .init(kind: .polygon(GeometryMath.scale(convexHull(pts), sx: scale, sy: scale)))
         }
+        /// The whole face from brows to jaw: never changed by hair edits.
+        func faceOval() -> MaskBuilder.Shape? {
+            let pts = [FaceRegion.faceContour, .leftEyebrow, .rightEyebrow, .leftEye, .rightEye, .nose, .outerLips]
+                .flatMap { face.points($0, in: size) }
+            guard pts.count > 6 else { return coreFeatures(scale: 1.25) }
+            return .init(kind: .polygon(convexHull(pts)))
+        }
         let feather = max(2, w * 0.07)
 
         switch effect {
         case "hairstyles", "hair":
             let long = longStyles.contains(option)
             let head = long
-                ? ellipse(CGPoint(x: r.midX, y: r.midY - h * 0.1), w * 3.2, h * 4.6)
-                : ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.55), w * 2.7, h * 3.3)
-            return Region(include: [head], exclude: coreFeatures(scale: 1.18).map { [$0] } ?? [], feather: feather)
+                ? ellipse(CGPoint(x: r.midX, y: r.midY - h * 0.1), w * 3.0, h * 4.6)
+                : ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.6), w * 2.2, h * 3.0)
+            var region = Region(include: [head], exclude: faceOval().map { [$0] } ?? [], feather: feather)
+            if !long {
+                // Short styles: nothing below the mouth changes (neck, collar, jewellery stay).
+                region.floorY = mouth.y - h * 0.1
+                region.floorFade = h * 0.25
+            }
+            return region
         case "beards":
             var ex: [MaskBuilder.Shape] = []
             if let l = eyesL, let rr = eyesR {
