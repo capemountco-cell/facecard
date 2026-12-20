@@ -30,6 +30,25 @@ struct AIClient {
         var error: String?
     }
 
+    struct ClassifyRequest: Codable, Equatable {
+        var task = "classify"
+        var image: String
+    }
+
+    struct Classification: Codable, Equatable {
+        var presentation: String
+        var confidence: Double
+        /// The interface to use, or nil when the server isn't confident enough.
+        var interface: InterfaceGender? {
+            guard confidence >= 0.6 else { return nil }
+            switch presentation {
+            case "male": return .male
+            case "female": return .female
+            default: return nil
+            }
+        }
+    }
+
     struct Status: Codable {
         var ok: Bool
         var configured: Bool
@@ -51,6 +70,27 @@ struct AIClient {
         let body = EditRequest(image: jpeg.base64EncodedString(), effect: effect, option: option, size: ImageMath.aiSize(for: size))
         req.httpBody = try JSONEncoder().encode(body)
         return req
+    }
+
+    static func makeClassifyRequest(jpeg: Data) throws -> URLRequest {
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 20
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(publicKey)", forHTTPHeaderField: "Authorization")
+        req.setValue(publicKey, forHTTPHeaderField: "apikey")
+        req.httpBody = try JSONEncoder().encode(ClassifyRequest(image: jpeg.base64EncodedString()))
+        return req
+    }
+
+    /// Asks the server which tool set suits the face in `faceCrop`. Returns nil on any failure.
+    func classify(faceCrop: UIImage) async -> Classification? {
+        let small = faceCrop.normalized(maxEdge: 384)
+        guard let jpeg = small.jpegData(compressionQuality: 0.8),
+              let req = try? Self.makeClassifyRequest(jpeg: jpeg),
+              let (data, response) = try? await session.data(for: req),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(Classification.self, from: data)
     }
 
     /// Decodes the server reply into image bytes, or throws the server's message.

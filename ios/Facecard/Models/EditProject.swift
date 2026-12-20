@@ -12,6 +12,8 @@ final class EditProject {
     var thumbnailFile: String
     var savedToPhotosAt: Date?
     var appliedTools: [String]
+    /// Tool set chosen for this photo (auto-detected or picked by the user); nil until decided.
+    var interfaceGender: String?
 
     init(id: UUID = UUID(), createdAt: Date = .now) {
         self.id = id

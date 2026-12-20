@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Query private var projects: [EditProject]
     @AppStorage("interfaceGender") private var gender: InterfaceGender = .female
+    @AppStorage("autoInterface") private var autoInterface = true
     @State private var serverStatus: String = "Checking…"
     @State private var confirmClear = false
     @State private var doc: LegalDoc?
@@ -14,11 +15,12 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Interface", selection: $gender) {
+                    Toggle("Pick Tools for Each Photo", isOn: $autoInterface)
+                    Picker(autoInterface ? "Fallback Interface" : "Interface", selection: $gender) {
                         ForEach(InterfaceGender.allCases) { Text($0.rawValue).tag($0) }
                     }
                 } header: { Text("Editor") } footer: {
-                    Text("Changes which tools appear first in the editor, such as Makeup or Beards.")
+                    Text("Facecard looks at the face in each photo and shows the matching tools, such as Makeup or Beards. You can always switch with ••• in the editor.")
                 }
                 Section("AI Tools") {
                     LabeledContent("Server", value: serverStatus)

@@ -13,4 +13,4 @@ CI: `.github/workflows/ios.yml` builds, runs the tests on a simulator, and uploa
 
 Deploy `server/facecard-ai/index.ts` as the Supabase Edge Function `facecard-ai` (JWT verification on). It needs a valid
 OpenAI key in the secret `FACECARD_OPENAI_API_KEY` (falls back to `OPENAI_API_KEY`). Optional: `FACECARD_IMAGE_MODEL`
-(default `gpt-image-2.5-sunburst`), `FACECARD_IMAGE_QUALITY` (default `medium`) and `FACECARD_INPUT_FIDELITY` (only for models that support it).
+(default `gpt-image-2.5-sunburst`), `FACECARD_IMAGE_QUALITY` (default `medium`) and `FACECARD_INPUT_FIDELITY` (only for models that support it). `FACECARD_VISION_MODEL` (default `gpt-4.1-mini`) picks the model that suggests the Male/Female tool set from a small face crop (`{"task":"classify"}`).

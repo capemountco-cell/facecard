@@ -213,3 +213,68 @@ final class PhotoFilterTests: XCTestCase {
         XCTAssertEqual(FaceIndex.countFaces(in: hero), 1)
     }
 }
+
+final class CanvasZoomTests: XCTestCase {
+    let canvas = CGSize(width: 390, height: 600)
+
+    func testIdentityIsAspectFit() {
+        let r = CanvasZoom().imageRect(imageSize: CGSize(width: 1600, height: 1200), canvas: canvas)
+        XCTAssertEqual(r.width, 390, accuracy: 0.01)
+        XCTAssertEqual(r.midY, 300, accuracy: 0.01)
+    }
+
+    func testAutoFillsCanvasAndCentresFace() {
+        // Landscape photo, face right of centre.
+        let img = CGSize(width: 1600, height: 1200)
+        let face = CGRect(x: 0.55, y: 0.45, width: 0.2, height: 0.25)
+        let z = CanvasZoom.auto(imageSize: img, canvas: canvas, face: face)
+        let r = z.imageRect(imageSize: img, canvas: canvas)
+        XCTAssertGreaterThanOrEqual(r.height, canvas.height - 0.5, "no empty bands")
+        XCTAssertGreaterThanOrEqual(r.width, canvas.width - 0.5)
+        XCTAssertLessThanOrEqual(r.minX, 0); XCTAssertGreaterThanOrEqual(r.maxX, canvas.width)
+        // Face centre lands near the canvas centre horizontally.
+        let faceX = r.minX + face.midX * r.width
+        XCTAssertEqual(faceX, canvas.width / 2, accuracy: 2)
+    }
+
+    func testAutoWithoutFaceCentres() {
+        let img = CGSize(width: 1600, height: 1200)
+        let z = CanvasZoom.auto(imageSize: img, canvas: canvas, face: nil)
+        let r = z.imageRect(imageSize: img, canvas: canvas)
+        XCTAssertEqual(r.midX, canvas.width / 2, accuracy: 0.5)
+        XCTAssertEqual(r.height, canvas.height, accuracy: 0.5)
+    }
+
+    func testPanIsClampedToEdges() {
+        let img = CGSize(width: 1200, height: 1600)
+        var z = CanvasZoom(zoom: 3, focus: CGPoint(x: -5, y: 9))
+        z = z.clamped(imageSize: img, canvas: canvas)
+        let r = z.imageRect(imageSize: img, canvas: canvas)
+        XCTAssertEqual(r.minX, 0, accuracy: 0.01)
+        XCTAssertEqual(r.maxY, canvas.height, accuracy: 0.01)
+    }
+
+    func testTapMappingFollowsZoom() {
+        let img = CGSize(width: 1000, height: 1000)
+        let z = CanvasZoom(zoom: 2, focus: CGPoint(x: 0.5, y: 0.5))
+        let r = z.imageRect(imageSize: img, canvas: CGSize(width: 400, height: 400))
+        let n = ImageMath.normalizedPoint(CGPoint(x: 200, y: 200), inImageRect: r)!
+        XCTAssertEqual(n.x, 0.5, accuracy: 0.001); XCTAssertEqual(n.y, 0.5, accuracy: 0.001)
+    }
+}
+
+final class ClassifyTests: XCTestCase {
+    func testClassifyRequest() throws {
+        let req = try AIClient.makeClassifyRequest(jpeg: Data([9, 8]))
+        let body = try JSONDecoder().decode(AIClient.ClassifyRequest.self, from: req.httpBody!)
+        XCTAssertEqual(body.task, "classify")
+        XCTAssertEqual(body.image, Data([9, 8]).base64EncodedString())
+    }
+
+    func testClassificationThreshold() {
+        XCTAssertEqual(AIClient.Classification(presentation: "male", confidence: 0.85).interface, .male)
+        XCTAssertEqual(AIClient.Classification(presentation: "female", confidence: 0.9).interface, .female)
+        XCTAssertNil(AIClient.Classification(presentation: "male", confidence: 0.4).interface)
+        XCTAssertNil(AIClient.Classification(presentation: "unknown", confidence: 1).interface)
+    }
+}

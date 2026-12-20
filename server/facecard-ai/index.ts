@@ -82,6 +82,12 @@ const CATALOGUE: Record<string, Record<string, string>> = {
 };
 
 const DEFAULT_MODEL = "gpt-image-2.5-sunburst";
+const DEFAULT_VISION_MODEL = "gpt-4.1-mini";
+const CLASSIFY_PROMPT =
+  "This is a face crop from a photo opened in a photo editor. The editor has two tool trays: a masculine one " +
+  "(beards, short haircuts) and a feminine one (makeup, long hairstyles). Based only on the visible gender presentation " +
+  "of the main face, pick the tray that most likely suits it. Reply with JSON only: " +
+  '{"presentation":"male"|"female"|"unknown","confidence":number between 0 and 1}. Use "unknown" if there is no clear face.';
 const MAX_BYTES = 6 * 1024 * 1024;
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -111,19 +117,21 @@ Deno.serve(async (req) => {
     if (key && new URL(req.url).searchParams.has("models")) {
       const r = await fetch("https://api.openai.com/v1/models", { headers: { Authorization: `Bearer ${key}` } });
       const m = await r.json().catch(() => ({}));
-      imageModels = (m?.data ?? []).map((x: { id: string }) => x.id).filter((id: string) => /image|dall/i.test(id)).sort();
+      const ids: string[] = (m?.data ?? []).map((x: { id: string }) => x.id).sort();
+      imageModels = new URL(req.url).searchParams.get("models") === "all" ? ids : ids.filter((id) => /image|dall/i.test(id));
     }
     return json({ ok: true, configured: !!key, model: Deno.env.get("FACECARD_IMAGE_MODEL") ?? DEFAULT_MODEL, imageModels, catalogue });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (!key) return json({ error: "AI server is not configured (missing OpenAI key)." }, 503);
 
-  let body: { image?: string; effect?: string; option?: string; size?: string };
+  let body: { image?: string; effect?: string; option?: string; size?: string; task?: string };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Invalid JSON body." }, 400);
   }
+  if (body.task === "classify") return classify(key, body.image);
   const { image, effect, option } = body;
   if (!image || !effect || !option) return json({ error: "image, effect and option are required." }, 400);
   const instruction = CATALOGUE[effect]?.[option];
@@ -168,3 +176,38 @@ Deno.serve(async (req) => {
   if (!b64) return json({ error: "No image returned." }, 502);
   return json({ image: b64, effect, option, ms: Date.now() - started });
 });
+
+// Suggests which tool tray (male/female interface) fits the face in a small crop.
+// Uses a cheap vision model at low detail; nothing is stored.
+async function classify(key: string, image?: string) {
+  if (!image) return json({ error: "image is required." }, 400);
+  if (image.length > 1024 * 1024) return json({ error: "Image too large for classify (max ~768 KB)." }, 413);
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: Deno.env.get("FACECARD_VISION_MODEL") ?? DEFAULT_VISION_MODEL,
+      response_format: { type: "json_object" },
+      messages: [{
+        role: "user",
+        content: [
+          { type: "text", text: CLASSIFY_PROMPT },
+          { type: "image_url", image_url: { url: `data:image/jpeg;base64,${image}`, detail: "low" } },
+        ],
+      }],
+    }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    console.error("openai classify error", res.status, out?.error?.message);
+    return json({ error: out?.error?.message ?? `Upstream error ${res.status}` }, 502);
+  }
+  let parsed: { presentation?: string; confidence?: number } = {};
+  try {
+    parsed = JSON.parse(out?.choices?.[0]?.message?.content ?? "{}");
+  } catch { /* fall through to unknown */ }
+  const p = parsed.presentation;
+  const presentation = p === "male" || p === "female" ? p : "unknown";
+  const confidence = typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : 0;
+  return json({ presentation, confidence });
+}

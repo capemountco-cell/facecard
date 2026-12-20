@@ -69,6 +69,17 @@ final class EditorModel {
         faceThumb = Self.faceCrop(image, face: analysis.face, side: 160)
     }
 
+    /// Decides the tool set for this photo: the one saved on the project, otherwise
+    /// what the server suggests for the main face. Returns nil when undecided.
+    func detectInterface(auto: Bool) async -> InterfaceGender? {
+        if let saved = project.interfaceGender.flatMap(InterfaceGender.init(rawValue:)) { return saved }
+        guard auto, analysis.face != nil,
+              let crop = Self.faceCrop(image, face: analysis.face, side: 384),
+              let result = await ai.classify(faceCrop: crop)?.interface else { return nil }
+        project.interfaceGender = result.rawValue
+        return result
+    }
+
     func input(for img: UIImage) -> EditInput {
         EditInput(image: img.ciImageUp ?? CIImage(), face: analysis.face, personMask: analysis.personMask, healSpots: healSpots)
     }

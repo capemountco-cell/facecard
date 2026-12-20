@@ -6,9 +6,15 @@ struct EditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @AppStorage("interfaceGender") private var gender: InterfaceGender = .female
+    @AppStorage("autoInterface") private var autoInterface = true
     @AppStorage("genderTipShown") private var genderTipShown = false
     @State private var confirmDelete = false
     @State private var showTip = false
+    @State private var zoom = CanvasZoom()
+    @State private var zoomAtGestureStart: CanvasZoom?
+    @State private var canvasSize: CGSize = .zero
+    @State private var autoZoomed = false
+    @State private var rezoomAfterAnalysis = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,7 +36,15 @@ struct EditorView: View {
         .animation(.easeInOut, value: model.toast)
         .task {
             await model.analyze()
+            autoZoom(animated: autoZoomed)
+            if let detected = await model.detectInterface(auto: autoInterface), detected != gender {
+                withAnimation(.snappy) { gender = detected }
+            }
             if !genderTipShown { withAnimation { showTip = true }; genderTipShown = true }
+        }
+        .onChange(of: model.image.size) { _, _ in rezoomAfterAnalysis = true }
+        .onChange(of: model.isAnalyzing) { _, analyzing in
+            if !analyzing && rezoomAfterAnalysis { rezoomAfterAnalysis = false; autoZoom(animated: true) }
         }
         .confirmationDialog("Delete this project?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Project", role: .destructive) { deleteProject() }
@@ -77,7 +91,10 @@ struct EditorView: View {
 
     private var moreMenu: some View {
         Menu {
-            Picker("Interface", selection: $gender) {
+            Picker("Interface", selection: Binding(get: { gender }, set: { g in
+                gender = g
+                model.project.interfaceGender = g.rawValue
+            })) {
                 ForEach(InterfaceGender.allCases) { Label("\($0.rawValue) interface", systemImage: $0 == .female ? "figure.dress.line.vertical.figure" : "figure.stand").tag($0) }
             }
             ShareLink(item: Image(uiImage: model.image), preview: SharePreview("Facecard edit", image: Image(uiImage: model.image))) {
@@ -101,24 +118,35 @@ struct EditorView: View {
     private var canvas: some View {
         GeometryReader { geo in
             let img = model.displayImage
-            let frame = ImageMath.aspectFitRect(imageSize: img.size, in: CGRect(origin: .zero, size: geo.size))
-            ZStack {
+            let frame = zoom.imageRect(imageSize: img.size, canvas: geo.size)
+            ZStack(alignment: .topLeading) {
                 Theme.background
                 Image(uiImage: img)
                     .resizable()
-                    .scaledToFit()
-                    .frame(width: geo.size.width, height: geo.size.height)
+                    .interpolation(.high)
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
                 if model.activeTool != nil {
                     healMarkers(in: frame)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
+            .onAppear { canvasSize = geo.size; if !autoZoomed { autoZoom(animated: false) } }
+            .onChange(of: geo.size) { _, new in
+                let first = canvasSize == .zero
+                canvasSize = new
+                if first { autoZoom(animated: false) }
+            }
+            .onTapGesture(count: 2) { toggleZoom() }
             .onTapGesture(coordinateSpace: .local) { p in
                 guard model.activeTool == .retouch, model.selected == .retouch(.heal),
                       let n = ImageMath.normalizedPoint(p, inImageRect: frame) else { return }
                 model.addHealSpot(n)
             }
-            .onLongPressGesture(minimumDuration: 0.15, maximumDistance: 30, perform: {}, onPressingChanged: { pressing in
+            .simultaneousGesture(panGesture(imageSize: img.size, canvas: geo.size))
+            .simultaneousGesture(pinchGesture(imageSize: img.size, canvas: geo.size))
+            .onLongPressGesture(minimumDuration: 0.15, maximumDistance: 12, perform: {}, onPressingChanged: { pressing in
                 if model.activeTool == nil { model.comparing = pressing }
             })
             .overlay { if let msg = model.busyMessage { BusyOverlay(message: msg) } }
@@ -135,6 +163,53 @@ struct EditorView: View {
             .overlay { if model.activeTool != nil { canvasControls } }
         }
         .clipped()
+    }
+
+    // MARK: Zoom
+
+    private func panGesture(imageSize: CGSize, canvas: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { v in
+                let start = zoomAtGestureStart ?? zoom
+                if zoomAtGestureStart == nil { zoomAtGestureStart = zoom }
+                let r = start.imageRect(imageSize: imageSize, canvas: canvas)
+                guard r.width > 0, r.height > 0 else { return }
+                var next = start
+                next.focus = CGPoint(x: start.focus.x - v.translation.width / r.width,
+                                     y: start.focus.y - v.translation.height / r.height)
+                zoom = next.clamped(imageSize: imageSize, canvas: canvas)
+            }
+            .onEnded { _ in zoomAtGestureStart = nil }
+    }
+
+    private func pinchGesture(imageSize: CGSize, canvas: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { v in
+                let start = zoomAtGestureStart ?? zoom
+                if zoomAtGestureStart == nil { zoomAtGestureStart = zoom }
+                var next = start
+                next.zoom = min(CanvasZoom.maxZoom, max(1, start.zoom * v.magnification))
+                zoom = next.clamped(imageSize: imageSize, canvas: canvas)
+            }
+            .onEnded { _ in zoomAtGestureStart = nil }
+    }
+
+    /// Fills the canvas and centres the face, like the opening view in Facetune.
+    private func autoZoom(animated: Bool) {
+        guard canvasSize.width > 0 else { return }
+        let target = CanvasZoom.auto(imageSize: model.image.size, canvas: canvasSize, face: model.analysis.face?.boundingBox)
+        if animated { withAnimation(.snappy(duration: 0.35)) { zoom = target } } else { zoom = target }
+        autoZoomed = true
+    }
+
+    /// Double tap: whole photo ↔ face view.
+    private func toggleZoom() {
+        if zoom.zoom > 1.01 {
+            withAnimation(.snappy(duration: 0.3)) { zoom = CanvasZoom() }
+        } else {
+            autoZoom(animated: true)
+            if zoom.zoom <= 1.01 { withAnimation(.snappy(duration: 0.3)) { zoom = CanvasZoom(zoom: 2, focus: zoom.focus) } }
+        }
     }
 
     private func healMarkers(in frame: CGRect) -> some View {
@@ -196,8 +271,8 @@ struct EditorView: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "arrow.left.arrow.right.circle").font(.system(size: 30)).foregroundStyle(Theme.accent)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Interface Gender Switch").font(.system(size: 16, weight: .semibold))
-                Text("Tap ••• to switch the tool set if the editor shows the wrong tools for you.")
+                Text("\(gender.rawValue) tools picked for this photo").font(.system(size: 16, weight: .semibold))
+                Text("Tap ••• to switch if they don't fit. Pinch to zoom, double-tap to see the whole photo.")
                     .font(.system(size: 14)).foregroundStyle(.black.opacity(0.7))
             }
             Spacer(minLength: 0)

@@ -12,6 +12,8 @@ enum LegalDoc: String, Identifiable {
 
             AI tools (Beards, Hairstyles, Smiles, Emotions, Age, Gender, Glasses, Headshots, Remover and Hair) send a downscaled copy of the current photo to Facecard's server, which forwards it to an AI image model to create the edit and returns the result. Facecard's server does not store your photos.
 
+            When you open a photo, a small crop of the main face (max 384 px) is sent to the same server so Facecard can show the matching tool set (for example Beards or Makeup). Turn this off in Settings with "Pick Tools for Each Photo".
+
             Your projects are stored privately in the app's storage. Delete a project from the editor's menu, or clear all projects in Settings. We don't use analytics or advertising trackers.
             """
         case .terms:

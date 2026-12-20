@@ -81,3 +81,53 @@ extension ImageMath {
         return CGRect(x: x, y: y, width: side, height: side)
     }
 }
+
+/// Zoom and pan state of the editor canvas. `zoom` is relative to aspect-fit (1 = whole photo
+/// visible); `focus` is the normalized image point (top-left origin) shown at the canvas centre.
+struct CanvasZoom: Equatable {
+    var zoom: CGFloat = 1
+    var focus = CGPoint(x: 0.5, y: 0.5)
+
+    static let maxZoom: CGFloat = 6
+    static let maxAutoZoom: CGFloat = 2.5
+
+    /// Where the image is drawn in the canvas. The image always covers the canvas along any axis
+    /// where it is larger than the canvas, and is centred along any axis where it is smaller.
+    func imageRect(imageSize: CGSize, canvas: CGSize) -> CGRect {
+        let fit = ImageMath.aspectFitRect(imageSize: imageSize, in: CGRect(origin: .zero, size: canvas))
+        guard fit.width > 0 else { return .zero }
+        let w = fit.width * zoom, h = fit.height * zoom
+        return CGRect(x: Self.place(canvas.width / 2 - focus.x * w, length: w, in: canvas.width),
+                      y: Self.place(canvas.height / 2 - focus.y * h, length: h, in: canvas.height),
+                      width: w, height: h)
+    }
+
+    /// Rewrites `focus` to the point actually shown, so panning past an edge doesn't build up slack.
+    func clamped(imageSize: CGSize, canvas: CGSize) -> CanvasZoom {
+        let r = imageRect(imageSize: imageSize, canvas: canvas)
+        guard r.width > 0, r.height > 0 else { return self }
+        return CanvasZoom(zoom: zoom, focus: CGPoint(x: (canvas.width / 2 - r.minX) / r.width,
+                                                     y: (canvas.height / 2 - r.minY) / r.height))
+    }
+
+    /// Opening view: fill the canvas (no empty bands) and centre on the face, zooming in a little
+    /// more when the face is small so it reads well. `face` is normalized with a bottom-left origin.
+    static func auto(imageSize: CGSize, canvas: CGSize, face: CGRect?) -> CanvasZoom {
+        let fit = ImageMath.aspectFitRect(imageSize: imageSize, in: CGRect(origin: .zero, size: canvas))
+        guard fit.width > 0, fit.height > 0 else { return CanvasZoom() }
+        let fill = max(canvas.width / fit.width, canvas.height / fit.height)
+        var zoom = fill
+        var focus = CGPoint(x: 0.5, y: 0.5)
+        if let f = face, f.height > 0 {
+            focus = CGPoint(x: f.midX, y: 1 - f.midY)
+            let faceZoom = canvas.height * 0.38 / (f.height * fit.height)
+            zoom = max(zoom, faceZoom)
+        }
+        zoom = min(max(1, zoom), max(fill, maxAutoZoom))
+        return CanvasZoom(zoom: zoom, focus: focus).clamped(imageSize: imageSize, canvas: canvas)
+    }
+
+    private static func place(_ origin: CGFloat, length: CGFloat, in extent: CGFloat) -> CGFloat {
+        length > extent ? min(0, max(extent - length, origin)) : (extent - length) / 2
+    }
+}
