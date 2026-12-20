@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import CoreImage
+import SwiftUI
 @testable import Facecard
 
 final class EditHistoryTests: XCTestCase {
@@ -286,7 +287,7 @@ final class CanvasZoomTests: XCTestCase {
             let i = 80 * cg.bytesPerRow + x * (cg.bitsPerPixel / 8)
             let a = bytes[i], b = bytes[i + 2]
             // Byte order differs by format; red and blue are the two non-zero channels.
-            return cg.bitmapInfo.contains(.byteOrder32Little) ? b > a : a > b
+            return cg.bitmapInfo.contains(CGBitmapInfo.byteOrder32Little) ? b > a : a > b
         }
         XCTAssertTrue(isRed(40), "left of centre shows the left half")
         XCTAssertFalse(isRed(60), "right of centre shows the right half")
