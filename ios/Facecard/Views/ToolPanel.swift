@@ -83,6 +83,12 @@ struct ToolPanel: View {
     private func thumbnail(for option: ToolOption) -> UIImage? {
         if option.isAI {
             if let r = model.aiResults[option] { return EditorModel.faceCrop(r, face: model.analysis.face, side: 150) }
+            // Bundled example of the effect; no AI call until the option is tapped.
+            if case .ai(let effect, let name) = option,
+               let preview = ToolCatalog.previewAssetNames(effect: effect, option: name, gender: gender)
+                .lazy.compactMap({ UIImage(named: $0) }).first {
+                return preview
+            }
             return model.faceThumb
         }
         if option == .original, tool.isAI { return model.faceThumb }

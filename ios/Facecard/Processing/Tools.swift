@@ -304,6 +304,16 @@ enum ToolCatalog {
         "hair": ["Volume", "Smooth", "Fuller"],
     ]
 
+    /// Asset names of the bundled example images for an AI option, preferred gender first.
+    /// Assets are named `ai-<effect>-<option-slug>-<m|f>`.
+    static func previewAssetNames(effect: String, option: String, gender: InterfaceGender) -> [String] {
+        let slug = option.lowercased()
+            .replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        let order = gender == .male ? ["m", "f"] : ["f", "m"]
+        return order.map { "ai-\(effect)-\(slug)-\($0)" }
+    }
+
     static func options(for tool: ToolKind, gender: InterfaceGender = .female) -> [ToolOption] {
         switch tool {
         case .retouch: return [.original] + RetouchMode.allCases.map { .retouch($0) }
@@ -351,6 +361,12 @@ extension ToolOption: Identifiable {
             case .sixteenNine: return "rectangle"
             case .rotate: return "rotate.right"
             case .flip: return "arrow.left.and.right.righttriangle.left.righttriangle.right"
+            }
+        case .ai("remover", let name):
+            switch name {
+            case "Photobombers": return "person.2.slash"
+            case "Distractions": return "wand.and.stars"
+            default: return "textformat"
             }
         default: return nil
         }

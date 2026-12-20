@@ -278,3 +278,22 @@ final class ClassifyTests: XCTestCase {
         XCTAssertNil(AIClient.Classification(presentation: "unknown", confidence: 1).interface)
     }
 }
+
+final class PreviewAssetTests: XCTestCase {
+    func testPreviewNames() {
+        XCTAssertEqual(ToolCatalog.previewAssetNames(effect: "beards", option: "Full Beard", gender: .male),
+                       ["ai-beards-full-beard-m", "ai-beards-full-beard-f"])
+        XCTAssertEqual(ToolCatalog.previewAssetNames(effect: "glasses", option: "Cat-eye", gender: .female).first, "ai-glasses-cat-eye-f")
+    }
+
+    /// Every AI option (except remover, shown as icons, and "None" glasses) has a bundled preview.
+    func testEveryAIOptionHasPreview() {
+        for (effect, names) in ToolCatalog.aiOptions where effect != "remover" {
+            for name in names where !(effect == "glasses" && name == "None") {
+                let found = ToolCatalog.previewAssetNames(effect: effect, option: name, gender: .female)
+                    .contains { UIImage(named: $0) != nil }
+                XCTAssertTrue(found, "missing preview for \(effect)/\(name)")
+            }
+        }
+    }
+}
