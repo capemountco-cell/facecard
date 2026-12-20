@@ -62,6 +62,8 @@ jobs:
       - name: Unit tests
         run: |
           set -o pipefail
+          mkdir -p "$PWD/screenshots"
+          TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots" \
           xcodebuild test -project Facecard.xcodeproj -scheme Facecard \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "Test Case|error:|warning: unre|\*\* TEST" || true
@@ -97,6 +99,15 @@ jobs:
           name: Facecard-${{ steps.ver.outputs.version }}-ipa
           path: ios/out/Facecard-${{ steps.ver.outputs.version }}.ipa
           if-no-files-found: error
+
+      # Editor screenshots from the simulator, to check fixes by eye.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ios/screenshots
+          if-no-files-found: ignore
 
       - name: Upload test log
         if: always()
