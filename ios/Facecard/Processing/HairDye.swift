@@ -225,9 +225,16 @@ enum HairDye {
             k *= powf(max(0.2, min(4, (yO[i] + 0.01) / (yOBlur[i] + 0.01))), 0.45)  // the photo's own strands
             k *= 0.7 + 0.3 * max(0, min(1, edge[i] * 2 - 0.2))                       // deeper at edges
             k = min(k, 1.6 - 0.6 * expf(-k))                                          // soft shoulder
-            var p = (0..<3).map { t[$0] * k * (1 - own) + B[i * 4 + $0] * (tY / med) * own }
-            let pY = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
-            p = p.map { pY + ($0 - pY) * sat }
+            let ownK: Float = (tY / med) * own
+            let tintK: Float = k * (1 - own)
+            var p: [Float] = [0, 0, 0]
+            for c in 0..<3 {
+                let tint: Float = t[c] * tintK
+                let bleach: Float = B[i * 4 + c] * ownK
+                p[c] = tint + bleach
+            }
+            let pY: Float = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+            for c in 0..<3 { p[c] = pY + (p[c] - pY) * sat }
             // The darkest roots stay dark; skin or background showing at the fuzzy edge stays as it was.
             let rank = Float(lowerBound(coreB, yB)) / Float(coreB.count - 1)
             let roots = max(0, min(1, (0.1 - rank) / 0.1)) * 0.35
