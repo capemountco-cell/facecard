@@ -52,9 +52,10 @@ enum AIComposite {
         debugStage?("afterGate", mask)
         // The background stays the original: only pixels inside the person's outline (in the
         // original or in the result) may change, so removed hair is filled but nothing else moves.
-        if let person = personUnion(original: og, ai: ai, extent: extent, faceWidth: faceWidth) {
-            debugStage?("person", person)
-            mask = MaskBuilder.multiply(mask, person)
+        if let person = personUnion(original: og, ai: ai, extent: extent, faceWidth: faceWidth),
+           let checked = validated(person, faceRect: face.rect(in: size), extent: extent) {
+            debugStage?("person", checked)
+            mask = MaskBuilder.multiply(mask, checked)
         }
 
         debugStage?("final", mask)
@@ -104,6 +105,18 @@ enum AIComposite {
             .applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: MaskBuilder.resized(b, to: extent)])
         return union.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(3, faceWidth * 0.08)])
             .clampedToExtent().applyingGaussianBlur(sigma: Double(max(1.5, faceWidth * 0.03))).cropped(to: extent)
+    }
+
+    /// A person mask must cover the face. If it doesn't, try it flipped (pixel-buffer row order);
+    /// if neither covers the face, segmentation failed and the constraint is skipped.
+    static func validated(_ person: CIImage, faceRect: CGRect, extent: CGRect) -> CIImage? {
+        let box = faceRect.insetBy(dx: faceRect.width * 0.2, dy: faceRect.height * 0.2).intersection(extent)
+        guard !box.isEmpty else { return nil }
+        func coverage(_ m: CIImage) -> Float { average(m.cropped(to: box))?[0] ?? 0 }
+        if coverage(person) >= 0.5 { return person }
+        let flipped = person.transformed(by: CGAffineTransform(scaleX: 1, y: -1).translatedBy(x: 0, y: -extent.height)).cropped(to: extent)
+        if coverage(flipped) >= 0.5 { return flipped }
+        return nil
     }
 
     /// Mean linear RGB of `image` weighted by `mask`.
