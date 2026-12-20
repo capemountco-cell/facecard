@@ -114,14 +114,30 @@ enum AIComposite {
         if ai.extent.size != size {
             ai = ai.transformed(by: CGAffineTransform(scaleX: size.width / ai.extent.width, y: size.height / ai.extent.height))
         }
-        if let resultCG = Renderer.shared.cgImage(ai),
-           let resultFace = FaceAnalyzer.detectFace(resultCG),
-           let src = AIBlendPlan.anchors(resultFace, size: size),
-           let dst = AIBlendPlan.anchors(face, size: size),
-           let fit = AIBlendPlan.Similarity.fit(from: src, to: dst), fit.isPlausible {
+        if let resultCG = Renderer.shared.cgImage(ai), let resultFace = FaceAnalyzer.detectFace(resultCG),
+           let fit = alignment(from: resultFace, to: face, size: size) {
             ai = ai.clampedToExtent().transformed(by: fit.affine)
         }
         return ai.clampedToExtent().cropped(to: extent)
+    }
+
+    /// Maps the result's face onto the original's. The face boxes are reliable, so they give the
+    /// base fit (scale + shift); the landmark fit (adds rotation, more precise) is used only when
+    /// it agrees with the box fit, because landmarks can be wrong. Nil when the faces don't match.
+    static func alignment(from result: FaceGeometry, to face: FaceGeometry, size: CGSize) -> AIBlendPlan.Similarity? {
+        let rb = result.rect(in: size), ob = face.rect(in: size)
+        guard rb.width > 2, rb.height > 2 else { return nil }
+        let s = (ob.width / rb.width + ob.height / rb.height) / 2
+        let box = AIBlendPlan.Similarity(a: s, b: 0, tx: ob.midX - s * rb.midX, ty: ob.midY - s * rb.midY)
+        // The model may reframe a little, never a lot.
+        guard s > 0.75, s < 1.33, hypot(box.tx + (s - 1) * rb.midX, box.ty + (s - 1) * rb.midY) < ob.width * 0.6 else { return nil }
+        if let src = AIBlendPlan.anchors(result, size: size), let dst = AIBlendPlan.anchors(face, size: size),
+           let fit = AIBlendPlan.Similarity.fit(from: src, to: dst), fit.isPlausible,
+           abs(fit.scale / s - 1) < 0.1, abs(fit.angle) < 0.2,
+           GeometryMath.distance(fit.apply(CGPoint(x: rb.midX, y: rb.midY)), CGPoint(x: ob.midX, y: ob.midY)) < ob.width * 0.12 {
+            return fit
+        }
+        return box
     }
 
     /// Person outline of the original ∪ the aligned result, grown a little (thin hair strands are

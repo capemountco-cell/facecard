@@ -219,7 +219,7 @@ final class HairCompositeTests: XCTestCase {
         }
         let out = AIComposite.compose(original: hero, result: fake, face: face, effect: "hairstyles", option: "Buzz Cut")
         let outCI = CIImage(cgImage: try XCTUnwrap(out.cgImage)), orig = CIImage(cgImage: cg)
-        let nose = try XCTUnwrap(face.center(of: .nose, in: size))
+        let nose = face.center(of: .nose, in: size) ?? CGPoint(x: face.rect(in: size).midX, y: face.rect(in: size).midY)
         let box = CGRect(x: nose.x - 15, y: nose.y - 15, width: 30, height: 30)
         let a = try XCTUnwrap(AIComposite.average(orig.cropped(to: box))), b = try XCTUnwrap(AIComposite.average(outCI.cropped(to: box)))
         for i in 0..<3 { XCTAssertEqual(a[i], b[i], accuracy: 0.004, "face must be untouched") }
