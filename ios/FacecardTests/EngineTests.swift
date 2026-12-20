@@ -119,3 +119,51 @@ final class EngineTests: XCTestCase {
         XCTAssertGreaterThan(redness(out), redness(input.image) + 0.01)
     }
 }
+
+final class AICompositeTests: XCTestCase {
+    func testSimilarityFitRecoversTransform() {
+        let truth = AIBlendPlan.Similarity(a: 1.05 * cos(0.1), b: 1.05 * sin(0.1), tx: 12, ty: -7)
+        let src = [CGPoint(x: 10, y: 20), CGPoint(x: 80, y: 25), CGPoint(x: 45, y: 60), CGPoint(x: 47, y: 90)]
+        let fit = try! XCTUnwrap(AIBlendPlan.Similarity.fit(from: src, to: src.map(truth.apply)))
+        XCTAssertEqual(fit.a, truth.a, accuracy: 1e-6); XCTAssertEqual(fit.b, truth.b, accuracy: 1e-6)
+        XCTAssertEqual(fit.tx, truth.tx, accuracy: 1e-4); XCTAssertEqual(fit.ty, truth.ty, accuracy: 1e-4)
+        XCTAssertTrue(fit.isPlausible)
+    }
+
+    func testWholeImageEffectsSkipCompositing() {
+        let face = FaceGeometry(boundingBox: CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4), regions: [:])
+        XCTAssertNil(AIBlendPlan.region(effect: "headshots", option: "Studio", face: face, size: CGSize(width: 100, height: 100)))
+        XCTAssertNotNil(AIBlendPlan.region(effect: "hairstyles", option: "Buzz Cut", face: face, size: CGSize(width: 100, height: 100)))
+    }
+
+    /// A fake "AI result" that is shifted and tinted blue everywhere: after compositing, pixels
+    /// far from the eyes must be the original's, and the eye band must carry the tint.
+    func testOnlyTheEditedRegionChanges() throws {
+        let hero = try XCTUnwrap(UIImage(named: "OnboardingHero")?.normalized(maxEdge: 640))
+        let cg = try XCTUnwrap(hero.cgImage)
+        let face = try XCTUnwrap(FaceAnalyzer.detectFace(cg))
+        let size = CGSize(width: cg.width, height: cg.height)
+        let tinted = CIImage(cgImage: cg)
+            .transformed(by: CGAffineTransform(translationX: 9, y: -6)).clampedToExtent()
+            .applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.6, y: 0, z: 0, w: 0),
+                                                          "inputGVector": CIVector(x: 0, y: 0.6, z: 0, w: 0)])
+            .cropped(to: CGRect(origin: .zero, size: size))
+        let fake = try XCTUnwrap(Renderer.shared.uiImage(tinted))
+        let out = AIComposite.compose(original: hero, result: fake, face: face, effect: "glasses", option: "Round")
+        let outCG = try XCTUnwrap(out.cgImage)
+        XCTAssertEqual(outCG.width, cg.width); XCTAssertEqual(outCG.height, cg.height)
+
+        let orig = CIImage(cgImage: cg), comp = CIImage(cgImage: outCG)
+        // Bottom-left corner (clothes/background), far from the eyes: unchanged.
+        let corner = CGRect(x: 0, y: 0, width: 60, height: 60)
+        let a = try XCTUnwrap(AIComposite.average(orig.cropped(to: corner)))
+        let b = try XCTUnwrap(AIComposite.average(comp.cropped(to: corner)))
+        for i in 0..<3 { XCTAssertEqual(a[i], b[i], accuracy: 0.004) }
+        // Between the eyes: bluer than the original.
+        let l = try XCTUnwrap(face.center(of: .leftEye, in: size)), r = try XCTUnwrap(face.center(of: .rightEye, in: size))
+        let eyes = CGRect(x: min(l.x, r.x), y: (l.y + r.y) / 2 - 6, width: abs(r.x - l.x), height: 12)
+        let oe = try XCTUnwrap(AIComposite.average(orig.cropped(to: eyes)))
+        let ce = try XCTUnwrap(AIComposite.average(comp.cropped(to: eyes)))
+        XCTAssertLessThan(ce[0] / max(ce[2], 0.001), oe[0] / max(oe[2], 0.001) * 0.9, "eye band should carry the blue tint")
+    }
+}

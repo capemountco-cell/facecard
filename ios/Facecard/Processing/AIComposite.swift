@@ -1,0 +1,73 @@
+import CoreImage
+import UIKit
+
+/// Puts an AI result back into the original photo so only the edited feature changes:
+/// 1. lines the result up with the original using face landmarks (the model often reframes),
+/// 2. matches its colour to the original around the edit,
+/// 3. blends it in through a feathered region mask; pixels outside the region stay original.
+enum AIComposite {
+    static func compose(original: UIImage, result: UIImage, face: FaceGeometry?, effect: String, option: String) -> UIImage {
+        guard let face, let og = original.cgImage, let rg = result.cgImage else { return result }
+        let size = CGSize(width: og.width, height: og.height)
+        guard let region = AIBlendPlan.region(effect: effect, option: option, face: face, size: size) else { return result }
+        let extent = CGRect(origin: .zero, size: size)
+        let base = CIImage(cgImage: og)
+
+        // Result at the original's pixel size.
+        var ai = CIImage(cgImage: rg)
+        if ai.extent.size != size {
+            ai = ai.transformed(by: CGAffineTransform(scaleX: size.width / ai.extent.width, y: size.height / ai.extent.height))
+        }
+
+        // 1. Align: map the result's landmarks onto the original's.
+        if let resultCG = Renderer.shared.cgImage(ai),
+           let resultFace = FaceAnalyzer.detectFace(resultCG),
+           let src = AIBlendPlan.anchors(resultFace, size: size),
+           let dst = AIBlendPlan.anchors(face, size: size),
+           let fit = AIBlendPlan.Similarity.fit(from: src, to: dst), fit.isPlausible {
+            ai = ai.clampedToExtent().transformed(by: fit.affine)
+        }
+        ai = ai.clampedToExtent().cropped(to: extent)
+
+        // 2. Region mask (white = take the AI pixels).
+        var mask = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather)
+        if !region.exclude.isEmpty {
+            mask = MaskBuilder.subtract(mask, MaskBuilder.mask(size: size, shapes: region.exclude, feather: region.feather * 0.6))
+        }
+
+        // 3. Colour match using a ring just outside the region, where both should agree.
+        let outer = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather * 3.5)
+        let ring = MaskBuilder.subtract(outer, MaskBuilder.mask(size: size, shapes: region.include, feather: 0))
+        if let o = maskedMean(base, ring), let a = maskedMean(ai, ring) {
+            func gain(_ i: Int) -> CGFloat { a[i] > 0.02 ? min(1.15, max(0.87, CGFloat(o[i] / a[i]))) : 1 }
+            ai = ai.applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: gain(0), y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: gain(1), z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: gain(2), w: 0),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+            ]).cropped(to: extent)
+        }
+
+        let out = ai.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: base, kCIInputMaskImageKey: mask,
+        ]).cropped(to: extent)
+        guard let cg = Renderer.shared.cgImage(out) else { return result }
+        return UIImage(cgImage: cg)
+    }
+
+    /// Mean linear RGB of `image` weighted by `mask`.
+    static func maskedMean(_ image: CIImage, _ mask: CIImage) -> [Float]? {
+        let weighted = MaskBuilder.multiply(image, mask)
+        guard let s = average(weighted), let m = average(mask), m[0] > 0.002 else { return nil }
+        return [s[0] / m[0], s[1] / m[0], s[2] / m[0]]
+    }
+
+    static func average(_ img: CIImage) -> [Float]? {
+        let avg = img.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: img.extent)])
+        var px = [Float](repeating: 0, count: 4)
+        guard let space = CGColorSpace(name: CGColorSpace.linearSRGB) else { return nil }
+        Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                                       format: .RGBAf, colorSpace: space)
+        return px
+    }
+}

@@ -1,0 +1,116 @@
+import CoreGraphics
+import Foundation
+
+/// Decides where an AI result may change the photo. Everything outside the region keeps the
+/// original pixels. Geometry is in pixel space with a bottom-left origin (Core Image / Vision).
+enum AIBlendPlan {
+    /// Similarity transform (uniform scale, rotation, translation) fitted by least squares.
+    struct Similarity: Equatable {
+        var a: CGFloat = 1, b: CGFloat = 0, tx: CGFloat = 0, ty: CGFloat = 0
+        var scale: CGFloat { hypot(a, b) }
+        var angle: CGFloat { atan2(b, a) }
+        var affine: CGAffineTransform { CGAffineTransform(a: a, b: b, c: -b, d: a, tx: tx, ty: ty) }
+        func apply(_ p: CGPoint) -> CGPoint { CGPoint(x: a * p.x - b * p.y + tx, y: b * p.x + a * p.y + ty) }
+
+        /// Maps `src` points onto `dst` points (same count, at least 2).
+        static func fit(from src: [CGPoint], to dst: [CGPoint]) -> Similarity? {
+            guard src.count == dst.count, src.count >= 2 else { return nil }
+            let n = CGFloat(src.count)
+            let sc = CGPoint(x: src.map(\.x).reduce(0, +) / n, y: src.map(\.y).reduce(0, +) / n)
+            let dc = CGPoint(x: dst.map(\.x).reduce(0, +) / n, y: dst.map(\.y).reduce(0, +) / n)
+            var num1: CGFloat = 0, num2: CGFloat = 0, den: CGFloat = 0
+            for (s, d) in zip(src, dst) {
+                let sx = s.x - sc.x, sy = s.y - sc.y, dx = d.x - dc.x, dy = d.y - dc.y
+                num1 += sx * dx + sy * dy
+                num2 += sx * dy - sy * dx
+                den += sx * sx + sy * sy
+            }
+            guard den > 1e-6 else { return nil }
+            let a = num1 / den, b = num2 / den
+            return Similarity(a: a, b: b, tx: dc.x - (a * sc.x - b * sc.y), ty: dc.y - (b * sc.x + a * sc.y))
+        }
+
+        /// True when the fit looks like the same face slightly reframed (not a wrong match).
+        var isPlausible: Bool { scale > 0.75 && scale < 1.35 && abs(angle) < 0.35 }
+    }
+
+    /// Stable landmark anchors used to line the AI result up with the original.
+    static func anchors(_ face: FaceGeometry, size: CGSize) -> [CGPoint]? {
+        let regions: [FaceRegion] = [.leftEye, .rightEye, .nose, .outerLips]
+        let pts = regions.compactMap { face.center(of: $0, in: size) }
+        return pts.count == regions.count ? pts : nil
+    }
+
+    struct Region {
+        var include: [MaskBuilder.Shape]
+        var exclude: [MaskBuilder.Shape]
+        var feather: CGFloat
+    }
+
+    static let longStyles: Set<String> = ["Long Hair", "Big Waves", "Box Braids", "Glam Blowout", "Butterfly Cut", "High Ponytail"]
+
+    /// The editable region for an AI effect, or nil when the whole result should be used
+    /// (Headshots and Remover change the background by design).
+    static func region(effect: String, option: String, face: FaceGeometry, size: CGSize) -> Region? {
+        let r = face.rect(in: size)
+        let w = r.width, h = r.height
+        guard w > 2, h > 2 else { return nil }
+        let mouth = face.center(of: .outerLips, in: size) ?? CGPoint(x: r.midX, y: r.minY + h * 0.25)
+        let eyesL = face.center(of: .leftEye, in: size), eyesR = face.center(of: .rightEye, in: size)
+        let eyes = (eyesL != nil && eyesR != nil)
+            ? CGPoint(x: (eyesL!.x + eyesR!.x) / 2, y: (eyesL!.y + eyesR!.y) / 2)
+            : CGPoint(x: r.midX, y: r.minY + h * 0.65)
+        func ellipse(_ c: CGPoint, _ ew: CGFloat, _ eh: CGFloat) -> MaskBuilder.Shape {
+            .init(kind: .ellipse(CGRect(x: c.x - ew / 2, y: c.y - eh / 2, width: ew, height: eh)))
+        }
+        /// Eyes, nose and mouth: kept from the original for hair edits so the face never drifts.
+        func coreFeatures(scale: CGFloat) -> MaskBuilder.Shape? {
+            let pts = [FaceRegion.leftEye, .rightEye, .nose, .outerLips].flatMap { face.points($0, in: size) }
+            guard pts.count > 3 else { return nil }
+            return .init(kind: .polygon(GeometryMath.scale(convexHull(pts), sx: scale, sy: scale)))
+        }
+        let feather = max(2, w * 0.07)
+
+        switch effect {
+        case "hairstyles", "hair":
+            let long = longStyles.contains(option)
+            let head = long
+                ? ellipse(CGPoint(x: r.midX, y: r.midY - h * 0.1), w * 3.2, h * 4.6)
+                : ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.55), w * 2.7, h * 3.3)
+            return Region(include: [head], exclude: coreFeatures(scale: 1.18).map { [$0] } ?? [], feather: feather)
+        case "beards":
+            var ex: [MaskBuilder.Shape] = []
+            if let l = eyesL, let rr = eyesR {
+                ex.append(ellipse(l, w * 0.32, h * 0.2)); ex.append(ellipse(rr, w * 0.32, h * 0.2))
+            }
+            return Region(include: [ellipse(CGPoint(x: r.midX, y: r.minY + h * 0.12), w * 1.4, h * 1.0)], exclude: ex, feather: feather)
+        case "smiles":
+            return Region(include: [ellipse(CGPoint(x: mouth.x, y: mouth.y + h * 0.04), w * 1.0, h * 0.62)], exclude: [], feather: feather)
+        case "emotions":
+            return Region(include: [ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.05), w * 1.2, h * 1.45)], exclude: [], feather: feather)
+        case "glasses":
+            return Region(include: [ellipse(CGPoint(x: eyes.x, y: eyes.y + h * 0.02), w * 1.45, h * 0.6)], exclude: [], feather: feather * 0.8)
+        case "age", "gender":
+            return Region(include: [ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.35), w * 2.8, h * 3.6)], exclude: [], feather: feather)
+        default:
+            return nil
+        }
+    }
+
+    /// Andrew's monotone chain.
+    static func convexHull(_ points: [CGPoint]) -> [CGPoint] {
+        let p = points.sorted { $0.x == $1.x ? $0.y < $1.y : $0.x < $1.x }
+        guard p.count > 2 else { return p }
+        func cross(_ o: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat { (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x) }
+        var lower: [CGPoint] = [], upper: [CGPoint] = []
+        for pt in p {
+            while lower.count >= 2 && cross(lower[lower.count - 2], lower[lower.count - 1], pt) <= 0 { lower.removeLast() }
+            lower.append(pt)
+        }
+        for pt in p.reversed() {
+            while upper.count >= 2 && cross(upper[upper.count - 2], upper[upper.count - 1], pt) <= 0 { upper.removeLast() }
+            upper.append(pt)
+        }
+        return Array(lower.dropLast() + upper.dropLast())
+    }
+}

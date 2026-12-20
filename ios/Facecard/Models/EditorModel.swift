@@ -227,7 +227,13 @@ final class EditorModel {
         let source = image
         aiTask = Task {
             do {
-                let result = try await ai.edit(source, effect: effect, option: option)
+                let raw = try await ai.edit(source, effect: effect, option: option)
+                guard !Task.isCancelled else { return }
+                // Keep every pixel outside the edited feature identical to the original.
+                let face = analysis.face
+                let result = await Task.detached(priority: .userInitiated) {
+                    AIComposite.compose(original: source, result: raw, face: face, effect: effect, option: option)
+                }.value
                 guard !Task.isCancelled else { return }
                 aiResults[key] = result
                 if aiJob?.id == job.id { aiJob = nil }
