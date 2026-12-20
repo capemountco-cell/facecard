@@ -33,7 +33,7 @@ struct ToolPanel: View {
                 Button("Apply") { model.apply() }
                     .font(.system(size: 17, weight: .semibold)).foregroundStyle(.black)
                     .frame(minWidth: 72, minHeight: 44, alignment: .trailing)
-                    .disabled(model.busyMessage != nil)
+                    .disabled(model.isBusy)
             }
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -66,7 +66,21 @@ struct ToolPanel: View {
                         .padding(4).background(Circle().fill(.black.opacity(0.45))).padding(4)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(isSelected ? .white : .clear, lineWidth: 3))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(isSelected && model.aiJob?.key != option ? .white : .clear, lineWidth: 3))
+            .overlay {
+                if let job = model.aiJob, job.key == option {
+                    TimelineView(.periodic(from: .now, by: 0.1)) { ctx in
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.9), lineWidth: 3.5)
+                            RoundedRectangle(cornerRadius: 16)
+                                .trim(from: 0, to: AIJob.fraction(elapsed: ctx.date.timeIntervalSince(job.started)))
+                                .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                        }
+                        .padding(-4)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
             .shadow(color: .black.opacity(isSelected ? 0.25 : 0), radius: 4, y: 1)
             Text(option.title)
                 .font(.system(size: 11, weight: isSelected ? .bold : .semibold))

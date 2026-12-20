@@ -297,3 +297,18 @@ final class PreviewAssetTests: XCTestCase {
         }
     }
 }
+
+final class AIProgressTests: XCTestCase {
+    func testFractionRisesButNeverCompletes() {
+        XCTAssertEqual(AIJob.fraction(elapsed: 0), 0)
+        XCTAssertGreaterThan(AIJob.fraction(elapsed: 8), AIJob.fraction(elapsed: 3))
+        XCTAssertLessThan(AIJob.fraction(elapsed: 600), 0.951)
+        XCTAssertGreaterThan(AIJob.fraction(elapsed: 15), 0.85)
+    }
+
+    func testStages() {
+        XCTAssertEqual(AIJob.stage(for: 0.02, option: "Hipster"), "Uploading photo…")
+        XCTAssertEqual(AIJob.stage(for: 0.5, option: "Hipster"), "Applying Hipster…")
+        XCTAssertEqual(AIJob.stage(for: 0.9, option: "Hipster"), "Finishing…")
+    }
+}

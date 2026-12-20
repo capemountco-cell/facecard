@@ -28,6 +28,9 @@ final class EditorModel {
     var faceThumb: UIImage?
 
     var busyMessage: String?
+    /// The AI edit in flight, shown as a progress pill over the (still visible) photo.
+    private(set) var aiJob: AIJob?
+    var isBusy: Bool { busyMessage != nil || aiJob != nil }
     var errorMessage: String?
     var toast: String?
     var comparing = false
@@ -104,8 +107,17 @@ final class EditorModel {
         Task { await buildThumbnails() }
     }
 
+    /// Stops the AI edit in flight and goes back to the unedited photo.
+    func cancelAI() {
+        aiTask?.cancel()
+        aiJob = nil
+        selected = .original
+        preview = nil
+    }
+
     func close() {
         aiTask?.cancel()
+        aiJob = nil
         activeTool = nil
         preview = nil
         busyMessage = nil
@@ -124,7 +136,7 @@ final class EditorModel {
             runAI(effect: effect, option: name, key: option, toolTitle: tool.title)
             return
         }
-        aiTask?.cancel(); busyMessage = nil
+        aiTask?.cancel(); busyMessage = nil; aiJob = nil
         if let err = EffectEngine.requirementError(tool: tool, input: input(for: image)), option != .original {
             errorMessage = err.errorDescription
         }
@@ -155,7 +167,7 @@ final class EditorModel {
 
     /// Clears the current selection (eraser button).
     func resetSelection() {
-        aiTask?.cancel(); busyMessage = nil
+        aiTask?.cancel(); busyMessage = nil; aiJob = nil
         healSpots = []
         adjustments = Adjustments()
         if activeTool == .adjustments { renderPreview(); return }
@@ -210,22 +222,23 @@ final class EditorModel {
     private func runAI(effect: String, option: String, key: ToolOption, toolTitle: String) {
         aiTask?.cancel()
         preview = nil
-        busyMessage = "Applying \(option)…"
+        let job = AIJob(option: option, key: key)
+        aiJob = job
         let source = image
         aiTask = Task {
             do {
                 let result = try await ai.edit(source, effect: effect, option: option)
                 guard !Task.isCancelled else { return }
                 aiResults[key] = result
-                if selected == key { preview = result }
-                busyMessage = nil
+                if aiJob?.id == job.id { aiJob = nil }
+                if selected == key { preview = result; showToast("\(option) applied") }
             } catch is CancellationError {
-                busyMessage = nil
+                if aiJob?.id == job.id { aiJob = nil }
             } catch let e as URLError where e.code == .cancelled {
-                busyMessage = nil
+                if aiJob?.id == job.id { aiJob = nil }
             } catch {
                 guard !Task.isCancelled else { return }
-                busyMessage = nil
+                if aiJob?.id == job.id { aiJob = nil }
                 errorMessage = error.localizedDescription
                 if selected == key { selected = .original }
             }
@@ -291,5 +304,25 @@ final class EditorModel {
             try? await Task.sleep(for: .seconds(1.8))
             if toast == text { toast = nil }
         }
+    }
+}
+
+/// One AI edit in flight. Progress is estimated: the server replies in one go.
+struct AIJob: Identifiable, Equatable {
+    let id = UUID()
+    let option: String
+    let key: ToolOption
+    let started = Date()
+
+    /// Eases towards 95 % (about 80 % after 8 s); the result jumps it to 100 %.
+    static func fraction(elapsed t: TimeInterval) -> Double {
+        guard t > 0 else { return 0 }
+        return 0.95 * (1 - exp(-t / 5))
+    }
+
+    static func stage(for fraction: Double, option: String) -> String {
+        if fraction < 0.08 { return "Uploading photo…" }
+        if fraction < 0.88 { return "Applying \(option)…" }
+        return "Finishing…"
     }
 }

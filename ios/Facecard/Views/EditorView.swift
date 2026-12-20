@@ -34,6 +34,7 @@ struct EditorView: View {
         }
         .animation(.snappy(duration: 0.25), value: model.activeTool)
         .animation(.easeInOut, value: model.toast)
+        .animation(.snappy(duration: 0.3), value: model.aiJob)
         .task {
             await model.analyze()
             autoZoom(animated: autoZoomed)
@@ -83,7 +84,7 @@ struct EditorView: View {
                     .overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.5))
             }
             .buttonStyle(.plain)
-            .disabled(model.busyMessage != nil)
+            .disabled(model.isBusy)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
@@ -128,6 +129,11 @@ struct EditorView: View {
                     .offset(x: frame.minX, y: frame.minY)
                 if model.activeTool != nil {
                     healMarkers(in: frame)
+                }
+                if model.aiJob != nil {
+                    AIWorkingSweep(face: model.analysis.face?.boundingBox, imageRect: frame)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -229,12 +235,18 @@ struct EditorView: View {
             }
             Spacer()
             HStack(alignment: .center) {
-                Color.clear.frame(width: 44, height: 44)
-                Spacer()
-                if model.activeTool?.usesStrength == true, model.selected != .original {
-                    StrengthPicker(value: model.strength) { model.setStrength($0) }
+                if let job = model.aiJob {
+                    AIProgressPill(job: job) { model.cancelAI() }
+                        .frame(maxWidth: .infinity)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else {
+                    Color.clear.frame(width: 44, height: 44)
+                    Spacer()
+                    if model.activeTool?.usesStrength == true, model.selected != .original {
+                        StrengthPicker(value: model.strength) { model.setStrength($0) }
+                    }
+                    Spacer()
                 }
-                Spacer()
                 Image(systemName: "rectangle.split.2x1")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.black)
@@ -380,7 +392,6 @@ struct BusyOverlay: View {
             VStack(spacing: 14) {
                 ProgressView().controlSize(.large)
                 Text(message).font(.system(size: 16, weight: .semibold))
-                Text("AI edits take up to a minute").font(.system(size: 13)).foregroundStyle(Theme.secondaryText)
             }
         }
         .transition(.opacity)
@@ -400,5 +411,78 @@ struct ErrorBanner: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 16).fill(.regularMaterial))
         .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
+    }
+}
+
+/// Floating pill over the photo while an AI edit runs: ring, step, percent and Cancel.
+struct AIProgressPill: View {
+    let job: AIJob
+    let cancel: () -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { ctx in
+            let f = AIJob.fraction(elapsed: ctx.date.timeIntervalSince(job.started))
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().stroke(.black.opacity(0.1), lineWidth: 4)
+                    Circle().trim(from: 0, to: f)
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(AIJob.stage(for: f, option: job.option))
+                        .font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                    Text("\(Int(f * 100))% · usually 10–20 s")
+                        .font(.system(size: 13)).foregroundStyle(Theme.secondaryText).monospacedDigit()
+                }
+                Spacer(minLength: 4)
+                Button("Cancel", action: cancel)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(.black)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(Capsule().fill(.black.opacity(0.06)).frame(height: 36))
+                    .buttonStyle(.plain)
+            }
+            .padding(.leading, 12).padding(.trailing, 6).padding(.vertical, 4)
+            .background(Capsule().fill(.white.opacity(0.95)))
+            .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(AIJob.stage(for: f, option: job.option)) \(Int(f * 100)) percent")
+        }
+    }
+}
+
+/// A soft band of light that sweeps over the face while the AI works; the photo stays visible.
+struct AIWorkingSweep: View {
+    let face: CGRect?
+    let imageRect: CGRect
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = 0
+
+    var body: some View {
+        let area = sweepArea
+        ZStack(alignment: .top) {
+            Rectangle().fill(.black.opacity(0.06))
+                .frame(width: imageRect.width, height: imageRect.height)
+                .position(x: imageRect.midX, y: imageRect.midY)
+            if !reduceMotion {
+                LinearGradient(colors: [.white.opacity(0), .white.opacity(0.55), .white.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(width: area.width, height: area.height * 0.28)
+                    .position(x: area.midX, y: area.minY - area.height * 0.15 + phase * area.height * 1.3)
+                    .mask(Ellipse().frame(width: area.width, height: area.height).position(x: area.midX, y: area.midY))
+                    .onAppear {
+                        withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: false)) { phase = 1 }
+                    }
+            }
+        }
+    }
+
+    /// The face (padded) in view space, or the middle of the photo when there's no face.
+    private var sweepArea: CGRect {
+        guard let f = face, f.width > 0 else { return imageRect.insetBy(dx: imageRect.width * 0.15, dy: imageRect.height * 0.15) }
+        let r = CGRect(x: imageRect.minX + f.minX * imageRect.width,
+                       y: imageRect.minY + (1 - f.maxY) * imageRect.height,
+                       width: f.width * imageRect.width, height: f.height * imageRect.height)
+        return r.insetBy(dx: -r.width * 0.35, dy: -r.height * 0.45)
     }
 }
