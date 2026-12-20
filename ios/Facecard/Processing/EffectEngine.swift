@@ -195,10 +195,15 @@ enum EffectEngine {
            let mouth = face.center(of: .outerLips, in: size) {
             let mid = CGPoint(x: (le.x + re.x) / 2, y: (le.y + re.y) / 2)
             let rad = fr.width * 0.14
-            let cheeks = [le, re].map { e -> CGPoint in
-                CGPoint(x: e.x + (e.x - mid.x) * 0.3, y: e.y - (e.y - mouth.y) * 0.5)
+            var shapes: [MaskBuilder.Shape] = []
+            for e in [le, re] {
+                let dx: CGFloat = (e.x - mid.x) * 0.3
+                let dy: CGFloat = (e.y - mouth.y) * 0.5
+                let cx: CGFloat = e.x + dx
+                let cy: CGFloat = e.y - dy
+                let oval = CGRect(x: cx - rad, y: cy - rad * 0.8, width: rad * 2, height: rad * 1.6)
+                shapes.append(MaskBuilder.Shape(kind: .ellipse(oval)))
             }
-            let shapes = cheeks.map { MaskBuilder.Shape(kind: .ellipse(CGRect(x: $0.x - rad, y: $0.y - rad * 0.8, width: rad * 2, height: rad * 1.6))) }
             let mask = MaskBuilder.subtract(MaskBuilder.mask(size: size, shapes: shapes, feather: rad * 0.6), MaskBuilder.mask(size: size, shapes: [.init(kind: .polygon(outer))], feather: 2))
             let soft = solid(look.blush, extent: img.extent).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: img.extent)
             out = blend(soft, over: out, mask: MaskBuilder.scale(mask, by: 0.75 * strength))
