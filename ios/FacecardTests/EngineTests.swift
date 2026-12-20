@@ -20,6 +20,15 @@ final class EngineTests: XCTestCase {
         return (0.2126 * Double(px[0]) + 0.7152 * Double(px[1]) + 0.0722 * Double(px[2])) / 255
     }
 
+    /// Float, linear-light average (no 8-bit quantization or sRGB gamma).
+    private func linearMean(_ img: CIImage) -> Double {
+        let avg = img.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: img.extent)])
+        var px = [Float](repeating: 0, count: 4)
+        Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                                       format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+        return 0.2126 * Double(px[0]) + 0.7152 * Double(px[1]) + 0.0722 * Double(px[2])
+    }
+
     func testOriginalIsIdentity() {
         let img = gradient()
         let out = EffectEngine.apply(.original, level: 1, to: EditInput(image: img))
@@ -82,8 +91,9 @@ final class EngineTests: XCTestCase {
         let m = MaskBuilder.mask(size: CGSize(width: 100, height: 100),
                                  shapes: [.init(kind: .polygon([CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 0), CGPoint(x: 50, y: 100), CGPoint(x: 0, y: 100)]))],
                                  feather: 0)
-        XCTAssertEqual(meanLuma(m), 0.5, accuracy: 0.02)
-        XCTAssertEqual(meanLuma(MaskBuilder.scale(m, by: 0.5)), 0.25, accuracy: 0.02)
+        // Masks are applied in Core Image's linear working space.
+        XCTAssertEqual(linearMean(m), 0.5, accuracy: 0.02)
+        XCTAssertEqual(linearMean(MaskBuilder.scale(m, by: 0.5)), 0.25, accuracy: 0.02)
     }
 
     func testFaceDetectionOnBundledPortrait() async throws {
@@ -95,6 +105,17 @@ final class EngineTests: XCTestCase {
         // Face-dependent effects now change the image.
         let input = EditInput(image: CIImage(cgImage: hero), face: geometry)
         let out = EffectEngine.apply(.makeup(.boldRed), level: 1, to: input)
-        XCTAssertNotEqual(meanLuma(out), meanLuma(input.image), accuracy: 0.0001)
+        let size = input.image.extent.size
+        let lips = GeometryMath.bounds(geometry.points(.outerLips, in: size)).insetBy(dx: -2, dy: -2)
+        XCTAssertGreaterThan(lips.width, 10)
+        func redness(_ img: CIImage) -> Double {
+            let avg = img.cropped(to: lips).applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: lips)])
+            var px = [Float](repeating: 0, count: 4)
+            Renderer.shared.context.render(avg, toBitmap: &px, rowBytes: 16, bounds: CGRect(origin: lips.origin, size: CGSize(width: 1, height: 1)),
+                                           format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+            return Double(px[0]) - Double(px[1])
+        }
+        // Lipstick makes the lips noticeably redder.
+        XCTAssertGreaterThan(redness(out), redness(input.image) + 0.01)
     }
 }
