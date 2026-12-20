@@ -18,7 +18,7 @@ enum AIComposite {
         let base = CIImage(cgImage: og)
 
         // 1. Result at the original's pixel size, lined up by face landmarks.
-        let ai = aligned(rg, to: face, size: size)
+        var ai = aligned(rg, to: face, size: size)
 
         // 2. Region mask (white = take the AI pixels).
         var mask = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather)
