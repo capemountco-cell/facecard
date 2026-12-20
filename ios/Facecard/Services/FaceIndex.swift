@@ -46,6 +46,12 @@ final class FaceIndex {
         lock.lock(); counts[id] = n; lock.unlock()
     }
 
+    /// Records a known count (e.g. for an edit Facecard just saved) so it shows at once.
+    func record(_ n: Int, for id: String) {
+        set(n, for: id)
+        queue.async { self.save() }
+    }
+
     private func save() {
         lock.lock(); let snapshot = counts; lock.unlock()
         if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: url, options: .atomic) }

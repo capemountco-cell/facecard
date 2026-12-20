@@ -22,6 +22,24 @@ final class PhotoLibrary {
     var albums: [AlbumInfo] = []
     var selectedAlbum: AlbumInfo?
     private let manager = PHCachingImageManager()
+    @ObservationIgnored private var observer: LibraryObserver?
+    @ObservationIgnored private var reloadTask: Task<Void, Never>?
+
+    init() {
+        // Refresh the grid when the library changes (e.g. an edit saved from Facecard).
+        observer = LibraryObserver { [weak self] in
+            Task { @MainActor in self?.scheduleReload() }
+        }
+    }
+
+    private func scheduleReload() {
+        reloadTask?.cancel()
+        reloadTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            reload()
+        }
+    }
 
     var hasAccess: Bool { status == .authorized || status == .limited }
 
@@ -131,8 +149,26 @@ final class PhotoLibrary {
         guard st == .authorized || st == .limited else {
             throw NSError(domain: "Facecard", code: 1, userInfo: [NSLocalizedDescriptionKey: "Allow Facecard to add photos in Settings to save your edit."])
         }
+        var newID: String?
         try await PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest.creationRequestForAsset(from: image)
+            newID = PHAssetChangeRequest.creationRequestForAsset(from: image).placeholderForCreatedAsset?.localIdentifier
+        }
+        // Index the saved edit right away so it appears under Selfies / Couples / Groups.
+        if let id = newID, let cg = image.cgImage {
+            let n = await Task.detached(priority: .userInitiated) { FaceIndex.countFaces(in: cg) }.value
+            FaceIndex.shared.record(n, for: id)
         }
     }
+}
+
+/// Bridges PhotoKit change notifications to a closure.
+final class LibraryObserver: NSObject, PHPhotoLibraryChangeObserver {
+    private let onChange: () -> Void
+    init(onChange: @escaping () -> Void) {
+        self.onChange = onChange
+        super.init()
+        PHPhotoLibrary.shared().register(self)
+    }
+    deinit { PHPhotoLibrary.shared().unregisterChangeObserver(self) }
+    func photoLibraryDidChange(_ changeInstance: PHChange) { onChange() }
 }

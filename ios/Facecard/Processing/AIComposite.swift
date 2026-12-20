@@ -40,8 +40,14 @@ enum AIComposite {
             mask = MaskBuilder.subtract(mask, MaskBuilder.mask(size: size, shapes: region.exclude, feather: region.feather * 0.4))
         }
         // Only where the AI really changed something: small drift elsewhere keeps the original.
-        if let gate = changeGate(ai: ai, base: base, extent: extent, faceWidth: face.rect(in: size).width) {
+        let faceWidth = face.rect(in: size).width
+        if let gate = changeGate(ai: ai, base: base, extent: extent, faceWidth: faceWidth) {
             mask = MaskBuilder.multiply(mask, gate)
+        }
+        // The background stays the original: only pixels inside the person's outline (in the
+        // original or in the result) may change, so removed hair is filled but nothing else moves.
+        if let person = personUnion(original: og, ai: ai, extent: extent, faceWidth: faceWidth) {
+            mask = MaskBuilder.multiply(mask, person)
         }
 
         // 3. Colour match using a ring just outside the region, where both should agree.
@@ -79,6 +85,17 @@ enum AIComposite {
             .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2])
         let grown = opened.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(3, faceWidth * 0.06)])
         return grown.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2, faceWidth * 0.04))).cropped(to: extent)
+    }
+
+    /// Person outline of the original ∪ the aligned result, grown a little (thin hair strands are
+    /// often missed by segmentation) and softened. Nil if segmentation is unavailable.
+    static func personUnion(original: CGImage, ai: CIImage, extent: CGRect, faceWidth: CGFloat) -> CIImage? {
+        guard let a = FaceAnalyzer.segmentPerson(original),
+              let aiCG = Renderer.shared.cgImage(ai), let b = FaceAnalyzer.segmentPerson(aiCG) else { return nil }
+        let union = MaskBuilder.resized(a, to: extent)
+            .applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: MaskBuilder.resized(b, to: extent)])
+        return union.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(3, faceWidth * 0.08)])
+            .clampedToExtent().applyingGaussianBlur(sigma: Double(max(1.5, faceWidth * 0.03))).cropped(to: extent)
     }
 
     /// Mean linear RGB of `image` weighted by `mask`.
