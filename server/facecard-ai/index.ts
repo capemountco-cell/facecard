@@ -162,9 +162,10 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: "Invalid JSON body." }, 400);
   }
-  // Hair colour goes to Replicate unless asked for OpenAI (provider "openai" or FACECARD_HAIR_PROVIDER).
+  // Hair colour: one OpenAI edit per shade (the app keeps the haircut and corrects the shade).
+  // provider "replicate" (or FACECARD_HAIR_PROVIDER=replicate) uses the older Kontext bleach.
   const hairViaOpenAI = body.effect === "hairColors" &&
-    (body.provider ?? Deno.env.get("FACECARD_HAIR_PROVIDER")) === "openai";
+    (body.provider ?? Deno.env.get("FACECARD_HAIR_PROVIDER") ?? "openai") !== "replicate";
   if ((body.effect !== "hairColors" || hairViaOpenAI) && !key) return json({ error: "AI server is not configured (missing OpenAI key)." }, 503);
   if (body.task === "classify") return classify(key!, body.image);
   const { image, effect, option } = body;

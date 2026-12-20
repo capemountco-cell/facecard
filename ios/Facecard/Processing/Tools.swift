@@ -89,7 +89,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
     /// Server effect id, nil for on-device tools.
     var aiEffect: String? {
         switch self {
-        case .beards, .hairstyles, .smiles, .emotions, .age, .gender, .glasses, .headshots, .remover, .hair:
+        case .beards, .hairstyles, .smiles, .emotions, .age, .gender, .glasses, .headshots, .remover, .hair, .hairColors:
             return rawValue
         default: return nil
         }
@@ -100,7 +100,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
     /// Whether the A–E strength picker applies.
     var usesStrength: Bool {
         switch self {
-        case .retouch, .makeup, .hairColors, .reshape, .filters, .glow, .blur: return true
+        case .retouch, .makeup, .reshape, .filters, .glow, .blur: return true
         default: return false
         }
     }
@@ -310,6 +310,9 @@ enum ToolCatalog {
         "headshots": ["Studio", "Corporate", "Outdoor", "Creative"],
         "remover": ["Photobombers", "Distractions", "Text & Logos"],
         "hair": ["Volume", "Smooth", "Fuller"],
+        // One AI edit per shade; AIComposite keeps the haircut, face and background.
+        "hairColors": ["Lime Green", "Blonde", "Platinum", "Honey Blonde", "Mint", "Pink", "Purple", "Blue", "Red",
+                       "Auburn", "Brown", "Black", "Silver"],
     ]
 
     /// Hairstyles listed first for the masculine tool set.
@@ -330,7 +333,6 @@ enum ToolCatalog {
         switch tool {
         case .retouch: return [.original] + RetouchMode.allCases.map { .retouch($0) }
         case .makeup: return [.original] + MakeupLook.allCases.map { .makeup($0) }
-        case .hairColors: return [.original] + HairShade.allCases.map { .hairColor($0) }
         case .reshape: return [.original] + ReshapeKind.allCases.map { .reshape($0) }
         case .filters: return [.original] + FilterPreset.allCases.map { .filter($0) }
         case .glow: return [.original] + GlowStyle.allCases.map { .glow($0) }

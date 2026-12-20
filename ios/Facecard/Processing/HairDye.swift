@@ -140,114 +140,71 @@ enum HairDye {
             .transformed(by: CGAffineTransform(translationX: image.extent.minX, y: image.extent.minY))
     }
 
-    // MARK: - AI bleach + tone
+    // MARK: - AI hair colour finishing
 
-    /// The original photo with the bleached hair of `bleached` (aligned, same extent) inside the
-    /// original hair outline. Where the AI's hair doesn't reach the original outline (it tends to
-    /// tidy fuzzy edges), the original hair takes the AI's own hair colours by brightness rank.
-    static func bleachBase(original: CGImage, bleached: CIImage, face: CGRect?,
-                           context: CIContext = Renderer.shared.context) -> CIImage? {
-        let w = original.width, h = original.height, n = w * h
-        guard let segO = HairSegmentation.segment(original),
-              let mo = mask(from: segO, width: w, height: h, face: face),
-              let bcg = context.createCGImage(bleached, from: CGRect(x: 0, y: 0, width: w, height: h)),
-              let segA = HairSegmentation.segment(bcg) else { return nil }
-        // The hair model can miss light or vividly dyed hair: then the AI's pixels inside the
-        // original outline are used as they are.
-        var ma = mask(from: segA, width: w, height: h, face: face) ?? Mask(width: w, height: h, values: [])
-        if ma.values.filter({ $0 > 0.8 }).count < 200 { ma = Mask(width: w, height: h, values: mo.values) }
-        let O = pixels(CIImage(cgImage: original), w: w, h: h, context: context)
-        let A = pixels(CIImage(cgImage: bcg), w: w, h: h, context: context)
-        // The AI's hair colours from dark to light (64 bins).
-        var aiHair: [(Float, Int)] = []
-        var origHair: [Float] = []
-        for i in 0..<n {
-            if ma.values[i] > 0.8 { aiHair.append((lum(A, i), i)) }
-            if mo.values[i] > 0.5 { origHair.append(lum(O, i)) }
+    /// Measured from salon reference photos (sRGB 0...255, median of the hair): what a natural
+    /// dye job in these shades looks like. Other shades keep the AI's own colour.
+    static func referenceTarget(for shade: String) -> RGB? {
+        switch shade {
+        case "Lime Green": return RGB(162 / 255, 182 / 255, 70 / 255)
+        case "Blonde": return RGB(187 / 255, 160 / 255, 115 / 255)
+        case "Platinum": return RGB(200 / 255, 185 / 255, 175 / 255)
+        default: return nil
         }
-        guard origHair.count > 200 else { return nil }
-        if aiHair.count < 200 { aiHair = (0..<n).filter { mo.values[$0] > 0.8 }.map { (lum(A, $0), $0) } }
-        guard aiHair.count > 200 else { return nil }
-        aiHair.sort { $0.0 < $1.0 }
-        origHair.sort()
-        let bins = 64
-        var pal = [[Float]](repeating: [0, 0, 0], count: bins)
-        for b in 0..<bins {
-            let lo = b * aiHair.count / bins, hi = max(lo + 1, (b + 1) * aiHair.count / bins)
-            var acc: [Float] = [0, 0, 0]
-            for j in lo..<hi { for c in 0..<3 { acc[c] += A[aiHair[j].1 * 4 + c] } }
-            pal[b] = acc.map { $0 / Float(hi - lo) }
-        }
-        let side = Float(max(w, h))
-        let cover = gaussian(ma.values, w: w, h: h, sigma: max(1, side / 600))
-        let edge = gaussian(mo.values, w: w, h: h, sigma: max(1, side / 900))
-        var out = O
-        for i in 0..<n where edge[i] > 0.002 {
-            let rank = Float(lowerBound(origHair, lum(O, i))) / Float(origHair.count - 1)
-            let fill = pal[min(bins - 1, max(0, Int(rank * Float(bins - 1))))]
-            let k = min(1, cover[i]), a = edge[i]
-            for c in 0..<3 {
-                let src = A[i * 4 + c] * k + fill[c] * (1 - k)
-                out[i * 4 + c] = O[i * 4 + c] * (1 - a) + src * a
-            }
-        }
-        return image(out, w: w, h: h)
     }
 
-    /// Tones the bleached hair of `base` (from bleachBase, same size as `image`) to `color`, like a
-    /// toner over bleach, aiming for a natural salon result: the bleach's light and shade, the
-    /// photo's own fine strand and scalp texture, deeper colour at the edges and hairline, the
-    /// darkest roots left dark, and no foil-like highlights. `amount` 0...1.
-    static func tone(_ image: CIImage, base: CIImage, mask: Mask, color: RGB, amount: Float,
-                     context: CIContext = Renderer.shared.context) -> CIImage {
-        let w = mask.width, h = mask.height, n = w * h
-        guard amount > 0, n > 0 else { return image }
-        let O = pixels(image, w: w, h: h, context: context)
-        let B = pixels(base, w: w, h: h, context: context)
-        var coreB: [Float] = [], coreO: [Float] = []
-        var solid = [Float](repeating: 0, count: n)
-        for i in 0..<n where mask.values[i] > 0.5 {
-            solid[i] = 1
-            if mask.values[i] > 0.8 { coreB.append(lum(B, i)); coreO.append(lum(O, i)) }
-        }
-        guard coreB.count > 50 else { return image }
-        coreB.sort(); coreO.sort()
-        let med = max(1e-4, coreB[coreB.count / 2])
-        let hi = max(1e-4, coreO[Int(Float(coreO.count - 1) * 0.97)])
-        let t = [color.r, color.g, color.b].map { Float(srgbToLinear(Double($0))) }
-        let tY = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]
-        let g = 0.95 + 0.25 * min(1, tY / 0.5)
+    /// Per-channel gain that moves the AI hair's median colour `med` (linear) toward `target`
+    /// (linear): hue fully, brightness only within limits (shadows must stay shadows).
+    static func shadeGain(median med: [Float], target tgt: [Float]) -> [Float] {
+        let wts: [Float] = [0.2126, 0.7152, 0.0722]
+        let g = (0..<3).map { min(3, max(0.35, tgt[$0] / max(med[$0], 1e-4))) }
+        var num: Float = 0, den: Float = 0
+        for c in 0..<3 { num += g[c] * med[c] * wts[c]; den += med[c] * wts[c] }
+        let ly = den > 0 ? num / den : 1
+        return g.map { $0 / ly * min(2.2, max(0.8, ly)) }
+    }
+
+    /// Finishes an AI hair-colour edit (`ai`, aligned to `original`, same pixel size): the AI's
+    /// hair is corrected toward the reference shade inside the hair, then blended into the
+    /// original through a wide, soft version of the ORIGINAL hair outline, so the AI's own fuzzy
+    /// strand edges come through while the face and background stay exactly as photographed.
+    /// Nil when the original has no hair the model can find.
+    static func finishAIColor(original: CGImage, ai: CIImage, face: CGRect?, target: RGB?,
+                              context: CIContext = Renderer.shared.context) -> CIImage? {
+        let w = original.width, h = original.height, n = w * h
+        guard let seg = HairSegmentation.segment(original),
+              let hm = mask(from: seg, width: w, height: h, face: face),
+              hm.values.filter({ $0 > 0.8 }).count > 200 else { return nil }
+        let O = pixels(CIImage(cgImage: original), w: w, h: h, context: context)
+        var A = pixels(ai, w: w, h: h, context: context)
         let side = Float(max(w, h))
-        let m = gaussian(mask.values, w: w, h: h, sigma: max(1, side / 900))
-        let yO = (0..<n).map { lum(O, $0) }
-        let yOBlur = gaussian(yO, w: w, h: h, sigma: max(1, side / 250))
-        let edge = gaussian(solid, w: w, h: h, sigma: max(1, side / 200))
-        let own: Float = 0.12, sat: Float = 0.95
-        var out = O
-        for i in 0..<n where m[i] > 0.002 {
-            let yB = lum(B, i)
-            var k = powf(max(0.05, min(3, yB / med)), g)
-            k *= powf(max(0.2, min(4, (yO[i] + 0.01) / (yOBlur[i] + 0.01))), 0.45)  // the photo's own strands
-            k *= 0.7 + 0.3 * max(0, min(1, edge[i] * 2 - 0.2))                       // deeper at edges
-            k = min(k, 1.6 - 0.6 * expf(-k))                                          // soft shoulder
-            let ownK: Float = (tY / med) * own
-            let tintK: Float = k * (1 - own)
-            var p: [Float] = [0, 0, 0]
-            for c in 0..<3 {
-                let tint: Float = t[c] * tintK
-                let bleach: Float = B[i * 4 + c] * ownK
-                p[c] = tint + bleach
+
+        if let target {
+            // Weight for the shade correction: the hair itself, softened.
+            let hw = gaussian(hm.values.map { min(1, max(0, ($0 - 0.25) / 0.6)) }, w: w, h: h, sigma: max(1, side / 300))
+            var ch: [[Float]] = [[], [], []]
+            for i in 0..<n where hm.values[i] > 0.8 { for c in 0..<3 { ch[c].append(A[i * 4 + c]) } }
+            let med = ch.map { col -> Float in
+                let s = col.sorted()
+                return s.isEmpty ? 0 : s[s.count / 2]
             }
-            let pY: Float = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
-            for c in 0..<3 { p[c] = pY + (p[c] - pY) * sat }
-            // The darkest roots stay dark; skin or background showing at the fuzzy edge stays as it was.
-            let rank = Float(lowerBound(coreB, yB)) / Float(coreB.count - 1)
-            let roots = max(0, min(1, (0.1 - rank) / 0.1)) * 0.35
-            let bright = max(0, min(1, (yO[i] - hi) / (hi * 0.6)))
-            let a = m[i] * (1 - max(roots, bright)) * amount
-            for c in 0..<3 { out[i * 4 + c] = O[i * 4 + c] * (1 - a) + p[c] * a }
+            let tgt = [target.r, target.g, target.b].map { Float(srgbToLinear(Double($0))) }
+            let gain = shadeGain(median: med, target: tgt)
+            for i in 0..<n where hw[i] > 0.002 {
+                for c in 0..<3 { A[i * 4 + c] *= 1 + (gain[c] - 1) * hw[i] }
+            }
         }
-        return self.image(out, w: w, h: h).transformed(by: CGAffineTransform(translationX: image.extent.minX, y: image.extent.minY))
+
+        // Wide soft blend: grow the hair outline, then feather it.
+        let core = hm.values.map { min(1, max(0, ($0 - 0.06) / 0.85)) }
+        let grown = dilate(core, w: w, h: h, r: max(3, Int(side / 45)))
+        let m = gaussian(grown, w: w, h: h, sigma: max(1, side / 90))
+        var out = O
+        for i in 0..<n where m[i] > 0.001 {
+            let k = min(1, m[i])
+            for c in 0..<3 { out[i * 4 + c] = O[i * 4 + c] * (1 - k) + A[i * 4 + c] * k }
+        }
+        return image(out, w: w, h: h)
     }
 
     private static func lum(_ p: [Float], _ i: Int) -> Float {

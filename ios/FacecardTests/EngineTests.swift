@@ -201,6 +201,22 @@ final class HairCompositeTests: XCTestCase {
         AIComposite.debugStage = { name, img in print("DIAG hair", name, AIComposite.average(img.cropped(to: band)) ?? [], "extent", img.extent) }
         defer { AIComposite.debugStage = nil }
         print("DIAG hair face", r0, "size", size)
+        if let plan = AIBlendPlan.region(effect: "hairstyles", option: "Buzz Cut", face: face, size: size) {
+            func box(_ sh: MaskBuilder.Shape) -> CGRect {
+                switch sh.kind {
+                case .ellipse(let r): return r
+                case .polygon(let p), .stroke(let p, _):
+                    let xs = p.map(\.x), ys = p.map(\.y)
+                    return CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0, width: (xs.max() ?? 0) - (xs.min() ?? 0), height: (ys.max() ?? 0) - (ys.min() ?? 0))
+                }
+            }
+            print("DIAG plan include", plan.include.map(box), "exclude", plan.exclude.map(box), "floorY", plan.floorY ?? -1,
+                  "fade", plan.floorFade, "feather", plan.feather)
+            for reg in [FaceRegion.faceContour, .leftEyebrow, .rightEyebrow, .leftEye, .nose, .outerLips] {
+                let p = face.points(reg, in: size)
+                print("DIAG landmarks", reg, p.count, p.first.map { "\($0)" } ?? "-", p.last.map { "\($0)" } ?? "-")
+            }
+        }
         let out = AIComposite.compose(original: hero, result: fake, face: face, effect: "hairstyles", option: "Buzz Cut")
         let outCI = CIImage(cgImage: try XCTUnwrap(out.cgImage)), orig = CIImage(cgImage: cg)
         let nose = try XCTUnwrap(face.center(of: .nose, in: size))

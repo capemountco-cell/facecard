@@ -26,12 +26,6 @@ final class EditorModel {
     var thumbnails: [ToolOption: UIImage] = [:]
     var aiResults: [ToolOption: UIImage] = [:]
     var faceThumb: UIImage?
-    /// Hair colors: the current photo with bleached hair from the AI, toned per shade on device.
-    /// Nil until fetched; reset whenever the photo changes.
-    private(set) var hairBase: UIImage?
-    /// The bleach couldn't be made (offline, server not set up): shades use the on-device recolour.
-    private var hairBaseFailed = false
-    private var bleachJob: UUID?
 
     var busyMessage: String?
     /// The AI edit in flight, shown as a progress pill over the (still visible) photo.
@@ -74,8 +68,6 @@ final class EditorModel {
         guard let cg = image.cgImage else { return }
         isAnalyzing = true
         analysis = await FaceAnalyzer.analyze(cg)
-        hairBase = nil
-        hairBaseFailed = false
         isAnalyzing = false
         faceThumb = Self.faceCrop(image, face: analysis.face, side: 160)
     }
@@ -93,7 +85,7 @@ final class EditorModel {
 
     func input(for img: UIImage) -> EditInput {
         EditInput(image: img.ciImageUp ?? CIImage(), face: analysis.face, personMask: analysis.personMask,
-                  hairMask: analysis.hairMask, hairBase: hairBase?.ciImageUp, healSpots: healSpots)
+                  hairMask: analysis.hairMask, healSpots: healSpots)
     }
 
     // MARK: Tool lifecycle
@@ -113,55 +105,13 @@ final class EditorModel {
         if let err = EffectEngine.requirementError(tool: tool, input: input(for: image)), !isAnalyzing {
             errorMessage = err.errorDescription
         }
-        if tool == .hairColors, errorMessage == nil, hairBase == nil, !hairBaseFailed {
-            runBleach()
-        } else {
-            Task { await buildThumbnails() }
-        }
-    }
-
-    /// Hair colors: asks the AI once for the photo with bleached hair (FLUX Kontext keeps the cut),
-    /// keeps it only inside the original hair outline, then every shade is toned from it on device.
-    private func runBleach() {
-        aiTask?.cancel()
-        let job = AIJob(option: "Hair color", key: .ai(effect: "hairColors", option: "Bleach"))
-        aiJob = job
-        bleachJob = job.id
-        let source = image, face = analysis.face
-        aiTask = Task {
-            var base: UIImage?
-            do {
-                let raw = try await ai.edit(source, effect: "hairColors", option: "Bleach")
-                guard !Task.isCancelled else { return }
-                if let face {
-                    base = await Task.detached(priority: .userInitiated) {
-                        AIComposite.hairBase(original: source, bleached: raw, face: face)
-                    }.value
-                }
-            } catch {
-                if Task.isCancelled { return }
-            }
-            guard !Task.isCancelled, activeTool == .hairColors, source === image else { return }
-            if aiJob?.id == job.id { aiJob = nil }
-            bleachJob = nil
-            hairBase = base
-            hairBaseFailed = base == nil
-            if base == nil { showToast("Using quick colour: AI hair colour is unavailable") }
-            renderPreview()
-            await buildThumbnails()
-        }
+        Task { await buildThumbnails() }
     }
 
     /// Stops the AI edit in flight and goes back to the unedited photo.
     func cancelAI() {
         aiTask?.cancel()
         aiJob = nil
-        if bleachJob != nil {
-            // Cancelled the bleach: carry on with the quick on-device colour.
-            bleachJob = nil
-            hairBaseFailed = true
-            Task { await buildThumbnails() }
-        }
         selected = .original
         preview = nil
     }
@@ -169,7 +119,6 @@ final class EditorModel {
     func close() {
         aiTask?.cancel()
         aiJob = nil
-        bleachJob = nil
         activeTool = nil
         preview = nil
         busyMessage = nil
@@ -188,7 +137,7 @@ final class EditorModel {
             runAI(effect: effect, option: name, key: option, toolTitle: tool.title)
             return
         }
-        if bleachJob == nil { aiTask?.cancel(); busyMessage = nil; aiJob = nil }
+        aiTask?.cancel(); busyMessage = nil; aiJob = nil
         if let err = EffectEngine.requirementError(tool: tool, input: input(for: image)), option != .original {
             errorMessage = err.errorDescription
         }
@@ -219,7 +168,7 @@ final class EditorModel {
 
     /// Clears the current selection (eraser button).
     func resetSelection() {
-        if bleachJob == nil { aiTask?.cancel(); busyMessage = nil; aiJob = nil }
+        aiTask?.cancel(); busyMessage = nil; aiJob = nil
         healSpots = []
         adjustments = Adjustments()
         if activeTool == .adjustments { renderPreview(); return }
@@ -234,8 +183,6 @@ final class EditorModel {
         let option = selected, level = strength.level, adj = adjustments
         let inp = input(for: image)
         if tool == .adjustments ? adj.isIdentity : option == .original { preview = nil; return }
-        // Hair colors waits for the bleached base (it re-renders when it arrives).
-        if bleachJob != nil { return }
         Task.detached(priority: .userInitiated) {
             let out = EffectEngine.apply(option, level: level, adjustments: adj, to: inp)
             let ui = Renderer.shared.uiImage(out)
@@ -250,8 +197,7 @@ final class EditorModel {
         guard let tool = activeTool, !tool.isAI, tool != .crop, tool != .adjustments else { return }
         let small = image.normalized(maxEdge: 520)
         let inp = EditInput(image: small.ciImageUp ?? CIImage(), face: analysis.face, personMask: analysis.personMask,
-                            hairMask: analysis.hairMask, hairBase: hairBase?.ciImageUp,
-                            healSpots: [])
+                            hairMask: analysis.hairMask, healSpots: [])
         let level = strength.level
         let face = analysis.face
         let options = ToolCatalog.options(for: tool)

@@ -12,7 +12,7 @@ enum AIComposite {
     static func compose(original: UIImage, result: UIImage, face: FaceGeometry?, effect: String, option: String) -> UIImage {
         guard let face, let og = original.cgImage, let rg = result.cgImage else { return result }
         let size = CGSize(width: og.width, height: og.height)
-        if effect == "hairColors" { return hairBase(original: original, bleached: result, face: face) ?? original }
+        if effect == "hairColors" { return hairColor(original: og, result: rg, face: face, shade: option) ?? result }
         guard let region = AIBlendPlan.region(effect: effect, option: option, face: face, size: size) else { return result }
         let extent = CGRect(origin: .zero, size: size)
         let base = CIImage(cgImage: og)
@@ -97,12 +97,12 @@ enum AIComposite {
         return grown.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2, faceWidth * 0.04))).cropped(to: extent)
     }
 
-    /// Hair colors: the original photo with the AI's bleached hair inside the ORIGINAL hair outline
-    /// (the haircut can't change). Nil when either image has no hair the model can find.
-    static func hairBase(original: UIImage, bleached: UIImage, face: FaceGeometry) -> UIImage? {
-        guard let og = original.cgImage, let rg = bleached.cgImage else { return nil }
+    /// Hair colors: the AI's recoloured hair, shade-corrected and softly blended into the original
+    /// through the original hair outline (the haircut, face and background can't change).
+    static func hairColor(original og: CGImage, result rg: CGImage, face: FaceGeometry, shade: String) -> UIImage? {
         let size = CGSize(width: og.width, height: og.height)
-        guard let out = HairDye.bleachBase(original: og, bleached: aligned(rg, to: face, size: size), face: face.rect(in: size)),
+        guard let out = HairDye.finishAIColor(original: og, ai: aligned(rg, to: face, size: size), face: face.rect(in: size),
+                                              target: HairDye.referenceTarget(for: shade)),
               let cg = Renderer.shared.cgImage(out.cropped(to: CGRect(origin: .zero, size: size))) else { return nil }
         return UIImage(cgImage: cg)
     }

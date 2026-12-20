@@ -7,8 +7,6 @@ struct EditInput {
     var face: FaceGeometry?
     var personMask: CGImage?
     var hairMask: CGImage?
-    /// Hair colors: the photo with its hair bleached by the AI (HairDye.bleachBase), any size.
-    var hairBase: CIImage?
     /// Normalized (0...1, bottom-left origin) points for the Heal tool.
     var healSpots: [CGPoint] = []
 }
@@ -243,11 +241,6 @@ enum EffectEngine {
               let mask = HairDye.mask(from: seg, width: w, height: h, face: input.face?.rect(in: img.extent.size)) else { return img }
         // A: a soft tint, E: a full salon colour.
         let amount = Float(0.4 + 0.6 * strength)
-        if let base = input.hairBase, base.extent.width > 0 {
-            let scaled = base.transformed(by: CGAffineTransform(scaleX: img.extent.width / base.extent.width,
-                                                                y: img.extent.height / base.extent.height))
-            return HairDye.tone(img, base: scaled, mask: mask, color: shade.color, amount: amount)
-        }
         return HairDye.apply(img, mask: mask, color: shade.color, amount: amount)
     }
 

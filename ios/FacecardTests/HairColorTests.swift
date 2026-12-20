@@ -81,58 +81,46 @@ final class HairColorTests: XCTestCase {
         XCTAssertGreaterThan(corr, 0.7, "strand texture is kept")
     }
 
-    /// The real pipeline on a real AI bleach (FLUX Kontext output for short-afro): the bleached hair goes
-    /// in only inside the ORIGINAL hair outline, then each shade is toned from it. Nothing outside the
-    /// hair may change, and the haircut's outline stays the original's.
-    func testBleachAndToneKeepTheHaircut() throws {
+    /// The real pipeline on real OpenAI hair-colour edits of short-afro: the AI hair is shade-corrected
+    /// and blended in through the ORIGINAL hair outline. Far from the hair nothing changes; the hair
+    /// lands near the reference shade measured from natural dye jobs, with its texture kept.
+    func testAIHairColorKeepsTheFaceAndHitsTheShade() throws {
         let photo = try fixture("short-afro")
-        let bleached = try fixture("short-afro-bleached")
         let cg = try XCTUnwrap(photo.cgImage)
         let face = try XCTUnwrap(FaceAnalyzer.detectFace(cg))
-        let base = try XCTUnwrap(AIComposite.hairBase(original: photo, bleached: bleached, face: face), "no hair base")
-        let baseCG = try XCTUnwrap(base.cgImage)
-        XCTAssertEqual(baseCG.width, cg.width)
         let seg = try XCTUnwrap(HairSegmentation.segment(cg))
         let size = CGSize(width: cg.width, height: cg.height)
         let mask = try XCTUnwrap(HairDye.mask(from: seg, width: cg.width, height: cg.height, face: face.rect(in: size)))
-        // Far from the hair (beyond the feathered edge) every pixel is the original's.
         let far = farFromHair(mask, w: cg.width, h: cg.height)
-        let o = rgba(cg), b = rgba(baseCG)
-        var outside = 0, hairY = 0.0, origY = 0.0, n = 0.0
-        for i in 0..<(cg.width * cg.height) {
-            if far[i] { for c in 0..<3 { outside = max(outside, abs(Int(o[i * 4 + c]) - Int(b[i * 4 + c]))) } }
-            if mask.values[i] > 0.9 {
-                hairY += Double(b[i * 4]) + Double(b[i * 4 + 1]) + Double(b[i * 4 + 2])
-                origY += Double(o[i * 4]) + Double(o[i * 4 + 1]) + Double(o[i * 4 + 2]); n += 3
+        let o = rgba(cg)
+        var tiles: [(String, UIImage)] = [("Original", photo)]
+        for (file, shade) in [("lime", "Lime Green"), ("blonde", "Blonde"), ("platinum", "Platinum")] {
+            let raw = try fixture("short-afro-ai-\(file)")
+            let out = try XCTUnwrap(AIComposite.compose(original: photo, result: raw, face: face, effect: "hairColors", option: shade).cgImage)
+            XCTAssertEqual(out.width, cg.width)
+            let p = rgba(out)
+            var outside = 0, n = 0.0
+            var r = 0.0, g = 0.0, b = 0.0
+            for i in 0..<(cg.width * cg.height) {
+                if far[i] { for c in 0..<3 { outside = max(outside, abs(Int(o[i * 4 + c]) - Int(p[i * 4 + c]))) } }
+                if mask.values[i] > 0.9 {
+                    r += Double(p[i * 4]); g += Double(p[i * 4 + 1]); b += Double(p[i * 4 + 2]); n += 1
+                }
             }
+            let target = try XCTUnwrap(HairDye.referenceTarget(for: shade))
+            print("HAIR ai \(shade): outside \(outside), hair RGB \(r / n) \(g / n) \(b / n), target \(target.r * 255) \(target.g * 255) \(target.b * 255)")
+            XCTAssertLessThanOrEqual(outside, 1, "\(shade): face, skin, clothes and background stay original")
+            XCTAssertGreaterThan(n, 1000)
+            // Mean of a textured head of hair sits below the median target; hue must match.
+            XCTAssertLessThan(abs((g / n - r / n) - Double(target.g - target.r) * 255), 40, "\(shade): hue")
+            XCTAssertLessThan(abs((r / n - b / n) - Double(target.r - target.b) * 255), 55, "\(shade): warmth")
+            tiles.append((shade, UIImage(cgImage: out)))
+            tiles.append(("\(shade) (AI raw)", raw))
         }
-        print("HAIR bleach: outside max diff \(outside), hair mean \(origY / n) -> \(hairY / n)")
-        XCTAssertLessThanOrEqual(outside, 1, "face, skin, clothes and background stay original")
-        XCTAssertGreaterThan(hairY / n, origY / n + 60, "hair is bleached")
-
-        let input = EditInput(image: CIImage(cgImage: cg), face: face, hairMask: seg, hairBase: CIImage(cgImage: baseCG))
-        let lime = try XCTUnwrap(Renderer.shared.cgImage(EffectEngine.apply(.hairColor(.lime), level: 1, to: input)))
-        let l = rgba(lime)
-        var r = 0.0, g = 0.0, bl = 0.0, m = 0.0, out2 = 0
-        for i in 0..<(cg.width * cg.height) {
-            if far[i] { for c in 0..<3 { out2 = max(out2, abs(Int(o[i * 4 + c]) - Int(l[i * 4 + c]))) } }
-            if mask.values[i] > 0.9 { r += Double(l[i * 4]); g += Double(l[i * 4 + 1]); bl += Double(l[i * 4 + 2]); m += 1 }
-        }
-        print("HAIR tone lime: outside \(out2), hair RGB \(r / m) \(g / m) \(bl / m)")
-        XCTAssertLessThanOrEqual(out2, 1)
-        XCTAssertGreaterThan(g / m, 120, "lime is bright")
-        XCTAssertGreaterThan(g / m, r / m * 1.15, "lime is green")
-        XCTAssertGreaterThan(g / m, bl / m * 2, "lime is green")
-
-        // Sheet for review in the CI screenshots artifact.
         let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.temporaryDirectory.appendingPathComponent("screenshots")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        var tiles: [(String, UIImage)] = [("Original", photo), ("AI bleach", base)]
-        for s: HairShade in [.lime, .blonde, .platinum, .pink, .blue, .red] {
-            tiles.append((s.rawValue, try XCTUnwrap(Renderer.shared.uiImage(EffectEngine.apply(.hairColor(s), level: 1, to: input)))))
-        }
-        let tw: CGFloat = 300, th: CGFloat = 300
+        let tw: CGFloat = 400, th: CGFloat = 400
         let sheet = UIGraphicsImageRenderer(size: CGSize(width: tw * 4, height: th * 2)).image { _ in
             for (i, t) in tiles.enumerated() {
                 let rect = CGRect(x: CGFloat(i % 4) * tw, y: CGFloat(i / 4) * th, width: tw, height: th)
@@ -143,6 +131,16 @@ final class HairColorTests: XCTestCase {
             }
         }
         try sheet.jpegData(compressionQuality: 0.85)?.write(to: dir.appendingPathComponent("haircolor-ai-short-afro.jpg"))
+    }
+
+    func testShadeGainKeepsShadowsAndHue() {
+        // Dark mossy AI hair toward the lime reference: greener and lighter, but brightness capped at 2.2x.
+        let g = HairDye.shadeGain(median: [0.10, 0.12, 0.03], target: [0.37, 0.47, 0.06])
+        XCTAssertGreaterThan(g[1], 1)
+        let lum = { (m: [Float]) in 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2] }
+        let ratio = lum([0.10 * g[0], 0.12 * g[1], 0.03 * g[2]]) / lum([0.10, 0.12, 0.03])
+        XCTAssertLessThanOrEqual(ratio, 2.2 * 1.01)
+        XCTAssertNil(HairDye.referenceTarget(for: "Pink"))
     }
 
     /// True where no hair is within ~3% of the image side (outside the feathered blend).
