@@ -165,7 +165,6 @@ struct PhotosTab: View {
                     }
                     .accessibilityLabel("Choose album")
                     Spacer()
-                    if library.isScanning { ProgressView().controlSize(.small).accessibilityLabel("Finding faces") }
                     if library.status == .limited {
                         Button("Manage") { presentLimitedPicker() }.font(.system(size: 15, weight: .medium))
                     }
@@ -194,21 +193,49 @@ struct PhotosTab: View {
                     .padding(.horizontal, 20)
                 }
                 .padding(.bottom, 6)
-                if library.assets.isEmpty {
-                    ContentUnavailableView(library.isScanning ? "Finding \(library.filter.rawValue)…" : "No \(library.filter.rawValue)",
-                                           systemImage: library.filter == .groups ? "person.3" : (library.filter == .couples ? "person.2" : "person.crop.square"),
-                                           description: Text(library.isScanning ? "Facecard is looking for faces in your recent photos." : "Try another filter, take a photo, or pick one from your library."))
+                if library.isScanning && library.scanTotal > 0 {
+                    ScanProgressBar(done: library.scanDone, total: library.scanTotal,
+                                    found: library.filter == .all ? nil : library.assets.count)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 10)
+                        .transition(.opacity)
+                }
+                if library.assets.isEmpty && (!library.hasLoaded || library.isScanning) {
+                    // Still reading or sorting the library: placeholders, never "No Selfies" yet.
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 2) {
+                            ForEach(0..<24, id: \.self) { _ in SkeletonTile() }
+                        }
+                    }
+                    .scrollDisabled(true)
+                    .accessibilityLabel("Loading photos")
+                } else if library.assets.isEmpty {
+                    ContentUnavailableView {
+                        Label("No \(library.filter.rawValue)",
+                              systemImage: library.filter == .groups ? "person.3" : (library.filter == .couples ? "person.2" : "person.crop.square"))
+                    } description: {
+                        Text(library.scanTotal > 0
+                             ? "Checked \(library.scanTotal.formatted()) photos. Try another filter, take a photo, or pick one from your library."
+                             : "Try another filter, take a photo, or pick one from your library.")
+                    }
                 } else {
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 2) {
                             ForEach(library.assets, id: \.localIdentifier) { asset in
                                 AssetCell(asset: asset, library: library)
                                     .onTapGesture { open(asset) }
+                                    .transition(.opacity)
+                            }
+                            if library.isScanning {
+                                // More are being sorted: a short row of placeholders after the last photo.
+                                ForEach(0..<6, id: \.self) { _ in SkeletonTile() }
                             }
                         }
+                        .animation(.easeOut(duration: 0.35), value: library.assets.count)
                     }
                 }
             }
+            .animation(.easeOut(duration: 0.25), value: library.isScanning)
         } else {
             AddPhotosCard(denied: library.status == .denied || library.status == .restricted) {
                 Task { await library.requestAccess() }
@@ -230,11 +257,11 @@ struct AssetCell: View {
     let library: PhotoLibrary
     @State private var image: UIImage?
     var body: some View {
-        Color.white.opacity(0.6)
-            .aspectRatio(1, contentMode: .fit)
+        SkeletonTile()
             .overlay {
-                if let image { Image(uiImage: image).resizable().scaledToFill() }
+                if let image { Image(uiImage: image).resizable().scaledToFill().transition(.opacity) }
             }
+            .animation(.easeOut(duration: 0.25), value: image != nil)
             .clipped()
             .contentShape(Rectangle())
             .task(id: asset.localIdentifier) { image = await library.thumbnail(for: asset, side: 300) }
@@ -344,5 +371,63 @@ struct AlbumCover: View {
                 let r = album?.collection.map { PHAsset.fetchAssets(in: $0, options: opts) } ?? PHAsset.fetchAssets(with: .image, options: opts)
                 if let a = r.firstObject { image = await library.thumbnail(for: a, side: 120) }
             }
+    }
+}
+
+/// Thin progress strip under the filters while faces are being found.
+struct ScanProgressBar: View {
+    let done: Int
+    let total: Int
+    /// Photos in the current filter so far (nil for All Photos).
+    let found: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(found.map { $0 > 0 ? "Still sorting · \($0) found so far" : "Finding faces in your library…" } ?? "Finding faces in your library…")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Color(red: 0.24, green: 0.24, blue: 0.26))
+                Spacer()
+                Text("\(done.formatted()) of \(total.formatted())")
+                    .font(.system(size: 13).monospacedDigit())
+                    .foregroundStyle(Color(red: 0.42, green: 0.42, blue: 0.44))
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color(red: 0.86, green: 0.86, blue: 0.88))
+                    Capsule().fill(Color.black)
+                        .frame(width: geo.size.width * CGFloat(total > 0 ? min(1, Double(done) / Double(total)) : 0))
+                        .animation(.easeOut(duration: 0.4), value: done)
+                }
+            }
+            .frame(height: 4)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Finding faces")
+        .accessibilityValue("\(done) of \(total) photos")
+    }
+}
+
+/// Square grey placeholder with a soft shimmer (still when Reduce Motion is on).
+struct SkeletonTile: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        Color(red: 0.894, green: 0.894, blue: 0.918)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if !reduceMotion {
+                    GeometryReader { geo in
+                        LinearGradient(colors: [.clear, .white.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: geo.size.width * 0.8)
+                            .offset(x: phase * geo.size.width * 1.6)
+                    }
+                    .onAppear {
+                        withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
+                    }
+                }
+            }
+            .clipped()
     }
 }

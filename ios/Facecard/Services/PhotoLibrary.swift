@@ -19,6 +19,11 @@ final class PhotoLibrary {
     private var selfieIDs: Set<String> = []
     var filter: PhotoFilter = .selfies { didSet { applyFilter() } }
     var isScanning = false
+    /// False until the library has been read once (the grid shows placeholders meanwhile).
+    var hasLoaded = false
+    /// Face scan progress over the recent photos: how many are done, out of how many.
+    var scanDone = 0
+    var scanTotal = 0
     var albums: [AlbumInfo] = []
     var selectedAlbum: AlbumInfo?
     private let manager = PHCachingImageManager()
@@ -71,14 +76,22 @@ final class PhotoLibrary {
         loadAlbums()
         // Count faces in recent photos so Selfies / Couples / Groups can be shown.
         let recent = Array(list.prefix(1500))
-        isScanning = recent.contains { FaceIndex.shared.faces(for: $0.localIdentifier) == nil }
+        updateScanProgress(recent)
+        hasLoaded = true
         FaceIndex.shared.scan(recent) { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 self.applyFilter()
-                self.isScanning = recent.contains { FaceIndex.shared.faces(for: $0.localIdentifier) == nil }
+                self.updateScanProgress(recent)
             }
         }
+    }
+
+    private func updateScanProgress(_ recent: [PHAsset]) {
+        let done = recent.reduce(0) { $0 + (FaceIndex.shared.faces(for: $1.localIdentifier) == nil ? 0 : 1) }
+        scanTotal = recent.count
+        scanDone = done
+        isScanning = done < recent.count
     }
 
     private func loadSelfieIDs() {

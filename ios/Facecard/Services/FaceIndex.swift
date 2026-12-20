@@ -84,8 +84,8 @@ final class FaceIndex {
                     }
                     self.set(n, for: asset.localIdentifier)
                 }
-                if i % 40 == 39 || i == todo.count - 1 {
-                    self.save()
+                if i % 12 == 11 || i == todo.count - 1 {
+                    if i % 60 == 59 || i == todo.count - 1 { self.save() }
                     DispatchQueue.main.async(execute: progress)
                 }
             }

@@ -27,6 +27,33 @@ final class EditorScreenshotTests: XCTestCase {
         UserDefaults.standard.set(true, forKey: "genderTipShown")
     }
 
+    /// The home grid while faces are still being found: progress strip and placeholder tiles.
+    func testHomeLoadingState() async throws {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+            throw XCTSkip("No window scene")
+        }
+        let view = VStack(spacing: 10) {
+            ScanProgressBar(done: 880, total: 2310, found: 11).padding(.horizontal, 20)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                ForEach(0..<12, id: \.self) { _ in SkeletonTile() }
+            }
+            Spacer()
+        }
+        .padding(.top, 80)
+        .background(Color(red: 0.95, green: 0.95, blue: 0.97))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .milliseconds(600))
+        let shot = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try shot.pngData()?.write(to: outputDir.appendingPathComponent("home-loading.png"))
+        window.isHidden = true
+        window.rootViewController = nil
+        XCTAssertGreaterThan(shot.size.width, 0)
+    }
+
     func testEditorOpensCentredOnTheFace() async throws {
         let container = try ModelContainer(for: EditProject.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
