@@ -108,15 +108,36 @@ struct AIClient {
         let small = image.normalized(maxEdge: 1024)
         guard let jpeg = small.jpegData(compressionQuality: 0.88) else { throw AIError.badResponse }
         let req = try Self.makeRequest(jpeg: jpeg, size: small.size, effect: effect, option: option)
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await session.data(for: req)
-        } catch let e as URLError where e.code == .notConnectedToInternet || e.code == .networkConnectionLost {
-            throw AIError.offline
-        }
+        let (data, response) = try await send(req)
         let bytes = try Self.parse(data: data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
         guard let result = UIImage(data: bytes) else { throw AIError.badResponse }
         return Self.fit(result, toAspectOf: image.size, maxEdge: max(image.size.width, image.size.height))
+    }
+
+    /// Sends a request, retrying once when an established connection drops mid-request
+    /// (common on mobile for long AI calls). Only a missing connection is reported as offline.
+    private func send(_ req: URLRequest) async throws -> (Data, URLResponse) {
+        var attempt = 0
+        while true {
+            do {
+                return try await session.data(for: req)
+            } catch let e as URLError {
+                attempt += 1
+                if Self.isOffline(e) { throw AIError.offline }
+                if Self.isRetryable(e), attempt < 2, !Task.isCancelled { continue }
+                if e.code == .timedOut { throw AIError.server("The AI server took too long. Please try again.") }
+                if e.code == .cancelled { throw e }
+                throw AIError.server("Couldn't reach the AI server (\(e.code.rawValue)). Please try again.")
+            }
+        }
+    }
+
+    static func isOffline(_ e: URLError) -> Bool {
+        [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(e.code)
+    }
+
+    static func isRetryable(_ e: URLError) -> Bool {
+        [.networkConnectionLost, .timedOut, .cannotConnectToHost, .dnsLookupFailed, .secureConnectionFailed].contains(e.code)
     }
 
     /// The model only outputs a few fixed sizes; crop back to the photo's aspect ratio.

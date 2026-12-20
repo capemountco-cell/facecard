@@ -154,6 +154,9 @@ Deno.serve(async (req) => {
   form.append("prompt", IDENTITY + instruction);
   form.append("size", size);
   form.append("quality", Deno.env.get("FACECARD_IMAGE_QUALITY") ?? "medium");
+  // JPEG keeps the reply ~10x smaller than PNG, so it downloads fast on mobile.
+  form.append("output_format", "jpeg");
+  form.append("output_compression", "90");
   if (Deno.env.get("FACECARD_INPUT_FIDELITY")) form.append("input_fidelity", Deno.env.get("FACECARD_INPUT_FIDELITY")!);
   form.append("image", new Blob([bytes], { type: isPng ? "image/png" : "image/jpeg" }), isPng ? "photo.png" : "photo.jpg");
 

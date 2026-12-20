@@ -158,7 +158,9 @@ struct EditorView: View {
             .overlay { if let msg = model.busyMessage { BusyOverlay(message: msg) } }
             .overlay(alignment: .top) {
                 if let err = model.errorMessage {
-                    ErrorBanner(text: err) { model.errorMessage = nil }.padding(12)
+                    ErrorBanner(text: err) { model.errorMessage = nil }
+                        .padding(12)
+                        .padding(.top, model.activeTool != nil ? 56 : 0)
                 }
             }
             .overlay(alignment: .bottomLeading) {

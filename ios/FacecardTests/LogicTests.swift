@@ -312,3 +312,12 @@ final class AIProgressTests: XCTestCase {
         XCTAssertEqual(AIJob.stage(for: 0.9, option: "Hipster"), "Finishing…")
     }
 }
+
+final class NetworkErrorTests: XCTestCase {
+    func testDroppedConnectionIsNotOffline() {
+        XCTAssertFalse(AIClient.isOffline(URLError(.networkConnectionLost)))
+        XCTAssertTrue(AIClient.isRetryable(URLError(.networkConnectionLost)))
+        XCTAssertTrue(AIClient.isOffline(URLError(.notConnectedToInternet)))
+        XCTAssertFalse(AIClient.isRetryable(URLError(.cancelled)))
+    }
+}
