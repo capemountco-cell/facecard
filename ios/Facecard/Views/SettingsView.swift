@@ -6,7 +6,6 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Query private var projects: [EditProject]
     @AppStorage("interfaceGender") private var gender: InterfaceGender = .female
-    @AppStorage("aiConsent") private var aiConsent = false
     @AppStorage("onboarded") private var onboarded = true
     @State private var serverStatus: String = "Checking…"
     @State private var confirmClear = false
@@ -24,7 +23,6 @@ struct SettingsView: View {
                 }
                 Section("AI Tools") {
                     LabeledContent("Server", value: serverStatus)
-                    Toggle("Cloud processing consent", isOn: $aiConsent)
                     Button("About cloud processing") { doc = .processing }
                 }
                 Section("Storage") {

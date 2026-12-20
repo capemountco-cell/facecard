@@ -6,9 +6,7 @@ struct EditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @AppStorage("interfaceGender") private var gender: InterfaceGender = .female
-    @AppStorage("aiConsent") private var aiConsent = false
     @AppStorage("genderTipShown") private var genderTipShown = false
-    @State private var pendingAI: ToolOption?
     @State private var confirmDelete = false
     @State private var showTip = false
 
@@ -33,15 +31,6 @@ struct EditorView: View {
         .task {
             await model.analyze()
             if !genderTipShown { withAnimation { showTip = true }; genderTipShown = true }
-        }
-        .sheet(item: $pendingAI) { option in
-            ConsentSheet {
-                aiConsent = true
-                pendingAI = nil
-                model.select(option)
-            } decline: { pendingAI = nil }
-            .presentationDetents([.large])
-            .interactiveDismissDisabled()
         }
         .confirmationDialog("Delete this project?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Project", role: .destructive) { deleteProject() }
@@ -230,7 +219,6 @@ struct EditorView: View {
     // MARK: Actions
 
     private func choose(_ option: ToolOption) {
-        if case .ai = option, !aiConsent { pendingAI = option; return }
         model.select(option)
     }
 
@@ -337,24 +325,5 @@ struct ErrorBanner: View {
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 16).fill(.regularMaterial))
         .shadow(color: .black.opacity(0.1), radius: 8, y: 2)
-    }
-}
-
-struct ConsentSheet: View {
-    let agree: () -> Void
-    let decline: () -> Void
-    var body: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "checkmark.shield.fill").font(.system(size: 44)).foregroundStyle(Theme.accent).padding(.top, 28)
-            Text("Content Processing Notice").font(.system(size: 26, weight: .bold)).multilineTextAlignment(.center)
-            ScrollView {
-                Text(LegalDoc.processing.body).font(.system(size: 15)).foregroundStyle(.black.opacity(0.8))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Button("Agree", action: agree).buttonStyle(PrimaryButtonStyle())
-            Button("Decline", action: decline).font(.system(size: 17, weight: .semibold)).frame(minHeight: 44)
-        }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 12)
     }
 }
