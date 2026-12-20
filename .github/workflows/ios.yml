@@ -66,7 +66,7 @@ jobs:
           TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots" \
           xcodebuild test -project Facecard.xcodeproj -scheme Facecard \
             -destination "id=${{ steps.sim.outputs.udid }}" \
-            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "Test Case|error:|warning: unre|\*\* TEST" || true
+            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "Test Case|error:|warning: unre|DIAG|HAIR|\*\* TEST" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
       - name: Build unsigned Release

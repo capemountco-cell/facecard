@@ -151,8 +151,11 @@ enum HairDye {
         guard let segO = HairSegmentation.segment(original),
               let mo = mask(from: segO, width: w, height: h, face: face),
               let bcg = context.createCGImage(bleached, from: CGRect(x: 0, y: 0, width: w, height: h)),
-              let segA = HairSegmentation.segment(bcg),
-              let ma = mask(from: segA, width: w, height: h, face: face) else { return nil }
+              let segA = HairSegmentation.segment(bcg) else { return nil }
+        // The hair model can miss light or vividly dyed hair: then the AI's pixels inside the
+        // original outline are used as they are.
+        var ma = mask(from: segA, width: w, height: h, face: face) ?? Mask(width: w, height: h, values: [])
+        if ma.values.filter({ $0 > 0.8 }).count < 200 { ma = Mask(width: w, height: h, values: mo.values) }
         let O = pixels(CIImage(cgImage: original), w: w, h: h, context: context)
         let A = pixels(CIImage(cgImage: bcg), w: w, h: h, context: context)
         // The AI's hair colours from dark to light (64 bins).
@@ -162,7 +165,9 @@ enum HairDye {
             if ma.values[i] > 0.8 { aiHair.append((lum(A, i), i)) }
             if mo.values[i] > 0.5 { origHair.append(lum(O, i)) }
         }
-        guard aiHair.count > 200, origHair.count > 200 else { return nil }
+        guard origHair.count > 200 else { return nil }
+        if aiHair.count < 200 { aiHair = (0..<n).filter { mo.values[$0] > 0.8 }.map { (lum(A, $0), $0) } }
+        guard aiHair.count > 200 else { return nil }
         aiHair.sort { $0.0 < $1.0 }
         origHair.sort()
         let bins = 64

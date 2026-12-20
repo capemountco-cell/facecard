@@ -196,6 +196,11 @@ final class HairCompositeTests: XCTestCase {
         // Fake result: colours inverted everywhere (a change the gate can't miss).
         let tinted = CIImage(cgImage: cg).applyingFilter("CIColorInvert").cropped(to: CGRect(origin: .zero, size: size))
         let fake = try XCTUnwrap(Renderer.shared.uiImage(tinted))
+        let r0 = face.rect(in: size)
+        let band = CGRect(x: r0.minX, y: min(size.height - 20, r0.maxY + r0.height * 0.05), width: r0.width, height: 20)
+        AIComposite.debugStage = { name, img in print("DIAG hair", name, AIComposite.average(img.cropped(to: band)) ?? [], "extent", img.extent) }
+        defer { AIComposite.debugStage = nil }
+        print("DIAG hair face", r0, "size", size)
         let out = AIComposite.compose(original: hero, result: fake, face: face, effect: "hairstyles", option: "Buzz Cut")
         let outCI = CIImage(cgImage: try XCTUnwrap(out.cgImage)), orig = CIImage(cgImage: cg)
         let nose = try XCTUnwrap(face.center(of: .nose, in: size))
