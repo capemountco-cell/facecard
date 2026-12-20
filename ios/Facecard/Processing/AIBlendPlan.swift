@@ -79,7 +79,7 @@ enum AIBlendPlan {
         func faceOval() -> MaskBuilder.Shape? {
             let pts = [FaceRegion.faceContour, .leftEyebrow, .rightEyebrow, .leftEye, .rightEye, .nose, .outerLips]
                 .flatMap { face.points($0, in: size) }
-            guard pts.count > 6 else { return coreFeatures(scale: 1.25) }
+            guard pts.count > 6 else { return coreFeatures(scale: 1.25) ?? .init(kind: .ellipse(face.skinEllipse(in: size))) }
             return .init(kind: .polygon(convexHull(pts)))
         }
         let feather = max(2, w * 0.07)
