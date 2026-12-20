@@ -14,6 +14,11 @@ struct AlbumInfo: Identifiable, Hashable {
 final class PhotoLibrary {
     var status: PHAuthorizationStatus = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     var assets: [PHAsset] = []
+    /// All assets of the current source (album or library) before the face filter.
+    private var sourceAssets: [PHAsset] = []
+    private var selfieIDs: Set<String> = []
+    var filter: PhotoFilter = .selfies { didSet { applyFilter() } }
+    var isScanning = false
     var albums: [AlbumInfo] = []
     var selectedAlbum: AlbumInfo?
     private let manager = PHCachingImageManager()
@@ -42,8 +47,34 @@ final class PhotoLibrary {
             list.append(a)
             if i >= 2999 { stop.pointee = true }
         }
-        assets = list
+        sourceAssets = list
+        loadSelfieIDs()
+        applyFilter()
         loadAlbums()
+        // Count faces in recent photos so Selfies / Couples / Groups can be shown.
+        let recent = Array(list.prefix(1500))
+        isScanning = recent.contains { FaceIndex.shared.faces(for: $0.localIdentifier) == nil }
+        FaceIndex.shared.scan(recent) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.applyFilter()
+                self.isScanning = recent.contains { FaceIndex.shared.faces(for: $0.localIdentifier) == nil }
+            }
+        }
+    }
+
+    private func loadSelfieIDs() {
+        var ids = Set<String>()
+        PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumSelfPortraits, options: nil).enumerateObjects { c, _, _ in
+            PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in ids.insert(a.localIdentifier) }
+        }
+        selfieIDs = ids
+    }
+
+    func applyFilter() {
+        let f = filter
+        let selfies = selfieIDs
+        assets = sourceAssets.filter { f.matches(faces: FaceIndex.shared.faces(for: $0.localIdentifier), isSelfie: selfies.contains($0.localIdentifier)) }
     }
 
     private func loadAlbums() {

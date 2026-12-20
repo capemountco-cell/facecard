@@ -61,7 +61,6 @@ struct HomeView: View {
 
     private var header: some View {
         HStack {
-            Text("Facecard").font(.system(size: 34, weight: .bold))
             Spacer()
             CircleIconButton(symbol: "gearshape", weight: .regular) { showSettings = true }
                 .accessibilityLabel("Settings")
@@ -157,21 +156,48 @@ struct PhotosTab: View {
             VStack(spacing: 0) {
                 HStack {
                     Button { showAlbums = true } label: {
-                        HStack(spacing: 4) {
-                            Text(library.selectedAlbum?.title ?? "Recents").font(.system(size: 17, weight: .semibold))
-                            Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold))
+                        HStack(spacing: 6) {
+                            Text(library.selectedAlbum?.title ?? library.filter.rawValue).font(.system(size: 28, weight: .bold))
+                            Image(systemName: "chevron.down").font(.system(size: 15, weight: .bold))
                         }
                         .foregroundStyle(.black)
                         .frame(minHeight: 44)
                     }
+                    .accessibilityLabel("Choose album")
                     Spacer()
+                    if library.isScanning { ProgressView().controlSize(.small).accessibilityLabel("Finding faces") }
                     if library.status == .limited {
                         Button("Manage") { presentLimitedPicker() }.font(.system(size: 15, weight: .medium))
                     }
                 }
                 .padding(.horizontal, 20)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PhotoFilter.allCases) { f in
+                            let on = library.filter == f
+                            Button {
+                                library.filter = f
+                            } label: {
+                                Text(f.rawValue)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(on ? .white : .black)
+                                    .padding(.horizontal, 16)
+                                    .frame(minHeight: 44)
+                                    .background(Capsule().fill(on ? Color.black : Color.white).frame(height: 36))
+                                    .overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.5).frame(height: 36))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .padding(.bottom, 6)
                 if library.assets.isEmpty {
-                    ContentUnavailableView("No Photos", systemImage: "photo", description: Text("Take a photo or pick one from your library."))
+                    ContentUnavailableView(library.isScanning ? "Finding \(library.filter.rawValue)…" : "No \(library.filter.rawValue)",
+                                           systemImage: library.filter == .groups ? "person.3" : (library.filter == .couples ? "person.2" : "person.crop.square"),
+                                           description: Text(library.isScanning ? "Facecard is looking for faces in your recent photos." : "Try another filter, take a photo, or pick one from your library."))
                 } else {
                     ScrollView {
                         LazyVGrid(columns: columns, spacing: 2) {
@@ -271,7 +297,7 @@ struct AlbumsSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                row(title: "Recents", count: library.allPhotosCount, album: nil)
+                row(title: "All Albums", count: library.allPhotosCount, album: nil)
                 ForEach(library.albums) { a in row(title: a.title, count: a.count, album: a) }
             }
             .listStyle(.plain)

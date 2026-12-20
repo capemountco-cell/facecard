@@ -195,3 +195,21 @@ final class ImageStoreTests: XCTestCase {
         XCTAssertNil(store.load("a.jpg"))
     }
 }
+
+final class PhotoFilterTests: XCTestCase {
+    func testFilterMatching() {
+        XCTAssertTrue(PhotoFilter.selfies.matches(faces: 1, isSelfie: false))
+        XCTAssertTrue(PhotoFilter.selfies.matches(faces: nil, isSelfie: true))
+        XCTAssertFalse(PhotoFilter.selfies.matches(faces: 2, isSelfie: false))
+        XCTAssertTrue(PhotoFilter.couples.matches(faces: 2, isSelfie: false))
+        XCTAssertFalse(PhotoFilter.couples.matches(faces: nil, isSelfie: false))
+        XCTAssertTrue(PhotoFilter.groups.matches(faces: 5, isSelfie: true))
+        XCTAssertFalse(PhotoFilter.groups.matches(faces: 2, isSelfie: false))
+        XCTAssertTrue(PhotoFilter.all.matches(faces: nil, isSelfie: false))
+    }
+
+    func testCountFacesOnPortrait() throws {
+        let hero = try XCTUnwrap(UIImage(named: "OnboardingHero")?.normalized(maxEdge: 360).cgImage)
+        XCTAssertEqual(FaceIndex.countFaces(in: hero), 1)
+    }
+}
