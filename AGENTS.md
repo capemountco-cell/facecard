@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Architecture
+- Use TanStack Start with file-based routes and the shared root layout; keep the scaffold's routing structure for compatibility with hosting.
