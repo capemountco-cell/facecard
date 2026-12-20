@@ -35,6 +35,18 @@ jobs:
       - name: Generate project
         run: xcodegen generate
 
+      # Every run gets its own version: 1.1.<run number> (build <run number>).
+      # The run number goes up by one for each run of this workflow, so no two
+      # IPAs share a version.
+      - name: Set version
+        id: ver
+        run: |
+          BUILD=${{ github.run_number }}
+          VERSION="1.1.$BUILD"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION ($BUILD)"
+
       - name: Pick simulator
         id: sim
         run: |
@@ -61,6 +73,8 @@ jobs:
           xcodebuild build -project Facecard.xcodeproj -scheme Facecard \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            MARKETING_VERSION=${{ steps.ver.outputs.version }} \
+            CURRENT_PROJECT_VERSION=${{ steps.ver.outputs.build }} \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -30
 
       - name: Package IPA
@@ -69,13 +83,19 @@ jobs:
           test -d "$APP"
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
-          cd out && zip -qry Facecard.ipa Payload && ls -la Facecard.ipa
+          PL="$APP/Info.plist"
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PL")
+          B=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PL")
+          echo "Packaged version $V ($B)"
+          test "$V" = "${{ steps.ver.outputs.version }}"
+          test "$B" = "${{ steps.ver.outputs.build }}"
+          cd out && zip -qry "Facecard-$V.ipa" Payload && ls -la "Facecard-$V.ipa"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Facecard-ipa
-          path: ios/out/Facecard.ipa
+          name: Facecard-${{ steps.ver.outputs.version }}-ipa
+          path: ios/out/Facecard-${{ steps.ver.outputs.version }}.ipa
           if-no-files-found: error
 
       - name: Upload test log

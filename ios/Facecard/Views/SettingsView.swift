@@ -34,7 +34,7 @@ struct SettingsView: View {
                 Section("About") {
                     Button("Privacy Policy") { doc = .privacy }
                     Button("Terms of Use") { doc = .terms }
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                    LabeledContent("Version", value: AppVersion.display)
                 }
             }
             .navigationTitle("Settings")

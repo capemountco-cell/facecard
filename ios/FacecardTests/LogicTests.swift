@@ -321,3 +321,14 @@ final class NetworkErrorTests: XCTestCase {
         XCTAssertFalse(AIClient.isRetryable(URLError(.cancelled)))
     }
 }
+
+final class AppVersionTests: XCTestCase {
+    func testShowsVersionAndBuild() {
+        XCTAssertEqual(AppVersion.display(info: ["CFBundleShortVersionString": "1.1.42", "CFBundleVersion": "42"]), "1.1.42 (42)")
+    }
+
+    func testFallsBackWithoutBuild() {
+        XCTAssertEqual(AppVersion.display(info: ["CFBundleShortVersionString": "1.1.42"]), "1.1.42")
+        XCTAssertEqual(AppVersion.display(info: nil), "1.0")
+    }
+}
