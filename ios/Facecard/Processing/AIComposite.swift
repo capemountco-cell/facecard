@@ -12,25 +12,13 @@ enum AIComposite {
     static func compose(original: UIImage, result: UIImage, face: FaceGeometry?, effect: String, option: String) -> UIImage {
         guard let face, let og = original.cgImage, let rg = result.cgImage else { return result }
         let size = CGSize(width: og.width, height: og.height)
+        if effect == "hairColors" { return hairBase(original: original, bleached: result, face: face) ?? original }
         guard let region = AIBlendPlan.region(effect: effect, option: option, face: face, size: size) else { return result }
         let extent = CGRect(origin: .zero, size: size)
         let base = CIImage(cgImage: og)
 
-        // Result at the original's pixel size.
-        var ai = CIImage(cgImage: rg)
-        if ai.extent.size != size {
-            ai = ai.transformed(by: CGAffineTransform(scaleX: size.width / ai.extent.width, y: size.height / ai.extent.height))
-        }
-
-        // 1. Align: map the result's landmarks onto the original's.
-        if let resultCG = Renderer.shared.cgImage(ai),
-           let resultFace = FaceAnalyzer.detectFace(resultCG),
-           let src = AIBlendPlan.anchors(resultFace, size: size),
-           let dst = AIBlendPlan.anchors(face, size: size),
-           let fit = AIBlendPlan.Similarity.fit(from: src, to: dst), fit.isPlausible {
-            ai = ai.clampedToExtent().transformed(by: fit.affine)
-        }
-        ai = ai.clampedToExtent().cropped(to: extent)
+        // 1. Result at the original's pixel size, lined up by face landmarks.
+        let ai = aligned(rg, to: face, size: size)
 
         // 2. Region mask (white = take the AI pixels).
         var mask = MaskBuilder.mask(size: size, shapes: region.include, feather: region.feather)
@@ -107,6 +95,33 @@ enum AIComposite {
             .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2])
         let grown = opened.applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: max(3, faceWidth * 0.06)])
         return grown.clampedToExtent().applyingGaussianBlur(sigma: Double(max(2, faceWidth * 0.04))).cropped(to: extent)
+    }
+
+    /// Hair colors: the original photo with the AI's bleached hair inside the ORIGINAL hair outline
+    /// (the haircut can't change). Nil when either image has no hair the model can find.
+    static func hairBase(original: UIImage, bleached: UIImage, face: FaceGeometry) -> UIImage? {
+        guard let og = original.cgImage, let rg = bleached.cgImage else { return nil }
+        let size = CGSize(width: og.width, height: og.height)
+        guard let out = HairDye.bleachBase(original: og, bleached: aligned(rg, to: face, size: size), face: face.rect(in: size)),
+              let cg = Renderer.shared.cgImage(out.cropped(to: CGRect(origin: .zero, size: size))) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
+    /// The result scaled to `size` and mapped onto the original by face landmarks (the model often reframes).
+    static func aligned(_ rg: CGImage, to face: FaceGeometry, size: CGSize) -> CIImage {
+        let extent = CGRect(origin: .zero, size: size)
+        var ai = CIImage(cgImage: rg)
+        if ai.extent.size != size {
+            ai = ai.transformed(by: CGAffineTransform(scaleX: size.width / ai.extent.width, y: size.height / ai.extent.height))
+        }
+        if let resultCG = Renderer.shared.cgImage(ai),
+           let resultFace = FaceAnalyzer.detectFace(resultCG),
+           let src = AIBlendPlan.anchors(resultFace, size: size),
+           let dst = AIBlendPlan.anchors(face, size: size),
+           let fit = AIBlendPlan.Similarity.fit(from: src, to: dst), fit.isPlausible {
+            ai = ai.clampedToExtent().transformed(by: fit.affine)
+        }
+        return ai.clampedToExtent().cropped(to: extent)
     }
 
     /// Person outline of the original ∪ the aligned result, grown a little (thin hair strands are

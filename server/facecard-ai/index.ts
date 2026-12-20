@@ -156,17 +156,17 @@ Deno.serve(async (req) => {
     return json({ ok: true, configured: !!key, model: Deno.env.get("FACECARD_IMAGE_MODEL") ?? DEFAULT_MODEL, imageModels, catalogue });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!key) return json({ error: "AI server is not configured (missing OpenAI key)." }, 503);
-
   let body: { image?: string; mask?: string; effect?: string; option?: string; size?: string; task?: string };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Invalid JSON body." }, 400);
   }
-  if (body.task === "classify") return classify(key, body.image);
+  if (body.effect !== "hairColors" && !key) return json({ error: "AI server is not configured (missing OpenAI key)." }, 503);
+  if (body.task === "classify") return classify(key!, body.image);
   const { image, effect, option } = body;
   if (!image || !effect || !option) return json({ error: "image, effect and option are required." }, 400);
+  if (effect === "hairColors") return bleach(image);
   const instruction = CATALOGUE[effect]?.[option];
   if (!instruction) return json({ error: `Unknown effect ${effect}/${option}.` }, 400);
 
@@ -191,13 +191,6 @@ Deno.serve(async (req) => {
   form.append("output_format", "jpeg");
   form.append("output_compression", "90");
   if (Deno.env.get("FACECARD_INPUT_FIDELITY")) form.append("input_fidelity", Deno.env.get("FACECARD_INPUT_FIDELITY")!);
-  // Colour-only edits must keep every strand, the cut and the hairline: when the app sends a mask
-  // of the hair, only that area is repainted.
-  const recolour = effect === "hairColors";
-  if (recolour && typeof body.mask === "string" && body.mask.length > 0) {
-    const maskBytes = b64ToBytes(body.mask);
-    if (maskBytes.length <= MAX_BYTES) form.append("mask", new Blob([maskBytes], { type: "image/png" }), "mask.png");
-  }
   form.append("image", new Blob([bytes], { type: isPng ? "image/png" : "image/jpeg" }), isPng ? "photo.png" : "photo.jpg");
 
   const started = Date.now();
@@ -253,4 +246,54 @@ async function classify(key: string, image?: string) {
   const presentation = p === "male" || p === "female" ? p : "unknown";
   const confidence = typeof parsed.confidence === "number" ? Math.max(0, Math.min(1, parsed.confidence)) : 0;
   return json({ presentation, confidence });
+}
+
+// Hair colour: one bleached base per photo. FLUX Kontext edits in place (same framing, same haircut),
+// unlike a full regeneration; the app clips it to the original hair outline and tones it to each
+// shade on the device, so every shade keeps the exact haircut and only one AI call is needed.
+const BLEACH_PROMPT =
+  "Bleach the hair to a light golden blonde, like a real salon bleach job with natural matte texture and " +
+  "slightly deeper roots. Change only the hair colour. Keep the exact same haircut and its full size and volume: " +
+  "same outline, same hair length, same hairline, same curl pattern; do not trim, shrink or tidy the hair. Keep the " +
+  "same face, skin, beard, clothes, background, pose and framing.";
+
+async function bleach(image: string) {
+  const token = Deno.env.get("FACECARD_REPLICATE_API_TOKEN") ?? Deno.env.get("REPLICATE_API_TOKEN");
+  if (!token) return json({ error: "Hair colour AI is not configured (missing Replicate token)." }, 503);
+  let bytes: Uint8Array;
+  try {
+    bytes = b64ToBytes(image);
+  } catch {
+    return json({ error: "image must be base64-encoded JPEG or PNG." }, 400);
+  }
+  if (bytes.length > MAX_BYTES) return json({ error: "Image too large (max 6 MB)." }, 413);
+  const mime = bytes[0] === 0x89 && bytes[1] === 0x50 ? "image/png" : "image/jpeg";
+  const started = Date.now();
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  let pred = await fetch(`https://api.replicate.com/v1/models/${Deno.env.get("FACECARD_HAIR_MODEL") ?? "black-forest-labs/flux-kontext-pro"}/predictions`, {
+    method: "POST",
+    headers: { ...headers, Prefer: "wait=55" },
+    body: JSON.stringify({
+      input: {
+        prompt: BLEACH_PROMPT,
+        input_image: `data:${mime};base64,${image}`,
+        aspect_ratio: "match_input_image",
+        output_format: "jpg",
+        safety_tolerance: 2,
+      },
+    }),
+  }).then((r) => r.json()).catch(() => ({}));
+  for (let i = 0; i < 40 && pred?.id && ["starting", "processing"].includes(pred.status); i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    pred = await fetch(`https://api.replicate.com/v1/predictions/${pred.id}`, { headers }).then((r) => r.json()).catch(() => pred);
+  }
+  const url = Array.isArray(pred?.output) ? pred.output[0] : pred?.output;
+  if (pred?.status !== "succeeded" || typeof url !== "string") {
+    console.error("replicate error", pred?.status, pred?.error ?? pred?.detail);
+    return json({ error: pred?.error ?? pred?.detail ?? "Hair colour AI failed." }, 502);
+  }
+  const img = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < img.length; i += 0x8000) bin += String.fromCharCode(...img.subarray(i, i + 0x8000));
+  return json({ image: btoa(bin), effect: "hairColors", option: "Bleach", ms: Date.now() - started });
 }

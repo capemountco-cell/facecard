@@ -8,9 +8,9 @@ enum LegalDoc: String, Identifiable {
         switch self {
         case .privacy:
             return """
-            Facecard edits photos on your iPhone. Retouch, Makeup, Hair colors, Reshape, Filters, Adjustments, Glow, Backgrounds, Blur and Crop run entirely on your device and your photos never leave it.
+            Facecard edits photos on your iPhone. Retouch, Makeup, Reshape, Filters, Adjustments, Glow, Backgrounds, Blur and Crop run entirely on your device and your photos never leave it.
 
-            AI tools (Beards, Hairstyles, Smiles, Emotions, Age, Gender, Glasses, Headshots, Remover and Hair) send a downscaled copy of the current photo to Facecard's server, which forwards it to an AI image model to create the edit and returns the result. Facecard's server does not store your photos.
+            AI tools (Beards, Hairstyles, Hair colors, Smiles, Emotions, Age, Gender, Glasses, Headshots, Remover and Hair) send a downscaled copy of the current photo to Facecard's server, which forwards it to an AI image model to create the edit and returns the result. Facecard's server does not store your photos.
 
             When you open a photo, a small crop of the main face (max 384 px) is sent to the same server so Facecard can show the matching tool set (for example Beards or Makeup). Turn this off in Settings with "Pick Tools for Each Photo".
 

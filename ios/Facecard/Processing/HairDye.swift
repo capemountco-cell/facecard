@@ -117,6 +117,115 @@ enum HairDye {
             .transformed(by: CGAffineTransform(translationX: image.extent.minX, y: image.extent.minY))
     }
 
+    // MARK: - AI bleach + tone
+
+    /// The original photo with the bleached hair of `bleached` (aligned, same extent) inside the
+    /// original hair outline. Where the AI's hair doesn't reach the original outline (it tends to
+    /// tidy fuzzy edges), the original hair takes the AI's own hair colours by brightness rank.
+    static func bleachBase(original: CGImage, bleached: CIImage, face: CGRect?,
+                           context: CIContext = Renderer.shared.context) -> CIImage? {
+        let w = original.width, h = original.height, n = w * h
+        guard let segO = HairSegmentation.segment(original),
+              let mo = mask(from: segO, width: w, height: h, face: face),
+              let bcg = context.createCGImage(bleached, from: CGRect(x: 0, y: 0, width: w, height: h)),
+              let segA = HairSegmentation.segment(bcg),
+              let ma = mask(from: segA, width: w, height: h, face: face) else { return nil }
+        let O = pixels(CIImage(cgImage: original), w: w, h: h, context: context)
+        let A = pixels(CIImage(cgImage: bcg), w: w, h: h, context: context)
+        // The AI's hair colours from dark to light (64 bins).
+        var aiHair: [(Float, Int)] = []
+        var origHair: [Float] = []
+        for i in 0..<n {
+            if ma.values[i] > 0.8 { aiHair.append((lum(A, i), i)) }
+            if mo.values[i] > 0.5 { origHair.append(lum(O, i)) }
+        }
+        guard aiHair.count > 200, origHair.count > 200 else { return nil }
+        aiHair.sort { $0.0 < $1.0 }
+        origHair.sort()
+        let bins = 64
+        var pal = [[Float]](repeating: [0, 0, 0], count: bins)
+        for b in 0..<bins {
+            let lo = b * aiHair.count / bins, hi = max(lo + 1, (b + 1) * aiHair.count / bins)
+            var acc: [Float] = [0, 0, 0]
+            for j in lo..<hi { for c in 0..<3 { acc[c] += A[aiHair[j].1 * 4 + c] } }
+            pal[b] = acc.map { $0 / Float(hi - lo) }
+        }
+        let side = Float(max(w, h))
+        let cover = gaussian(ma.values, w: w, h: h, sigma: max(1, side / 600))
+        let edge = gaussian(mo.values, w: w, h: h, sigma: max(1, side / 900))
+        var out = O
+        for i in 0..<n where edge[i] > 0.002 {
+            let rank = Float(lowerBound(origHair, lum(O, i))) / Float(origHair.count - 1)
+            let fill = pal[min(bins - 1, max(0, Int(rank * Float(bins - 1))))]
+            let k = min(1, cover[i]), a = edge[i]
+            for c in 0..<3 {
+                let src = A[i * 4 + c] * k + fill[c] * (1 - k)
+                out[i * 4 + c] = O[i * 4 + c] * (1 - a) + src * a
+            }
+        }
+        return image(out, w: w, h: h)
+    }
+
+    /// Tones the bleached hair of `base` (from bleachBase, same size as `image`) to `color`, like a
+    /// toner over bleach: the hair's own light and texture, the shade's colour. `amount` 0...1.
+    static func tone(_ image: CIImage, base: CIImage, mask: Mask, color: RGB, amount: Float,
+                     context: CIContext = Renderer.shared.context) -> CIImage {
+        let w = mask.width, h = mask.height, n = w * h
+        guard amount > 0, n > 0 else { return image }
+        let O = pixels(image, w: w, h: h, context: context)
+        let B = pixels(base, w: w, h: h, context: context)
+        var core: [Float] = []
+        for i in 0..<n where mask.values[i] > 0.8 { core.append(lum(B, i)) }
+        guard core.count > 50 else { return image }
+        core.sort()
+        let med = max(1e-4, core[core.count / 2])
+        let t = [color.r, color.g, color.b].map { Float(srgbToLinear(Double($0))) }
+        let tY = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]
+        // Dark shades keep less of the bleach's contrast; light ones keep all of its texture.
+        let g = 0.8 + 0.4 * min(1, tY / 0.5)
+        let m = gaussian(mask.values, w: w, h: h, sigma: max(1, Float(max(w, h)) / 900))
+        var out = O
+        for i in 0..<n where m[i] > 0.002 {
+            let k = powf(max(0.05, min(3, lum(B, i) / med)), g)
+            // Shine isn't fully saturated: the brightest strands drift toward the bleached base.
+            let hl = max(0, min(1, (k - 1.1) / 0.8)) * 0.4
+            let a = m[i] * amount
+            for c in 0..<3 {
+                let toned = t[c] * k * (1 - hl) + B[i * 4 + c] * hl * (tY / med)
+                out[i * 4 + c] = O[i * 4 + c] * (1 - a) + toned * a
+            }
+        }
+        return self.image(out, w: w, h: h).transformed(by: CGAffineTransform(translationX: image.extent.minX, y: image.extent.minY))
+    }
+
+    private static func lum(_ p: [Float], _ i: Int) -> Float {
+        max(0, 0.2126 * p[i * 4] + 0.7152 * p[i * 4 + 1] + 0.0722 * p[i * 4 + 2])
+    }
+
+    private static func lowerBound(_ a: [Float], _ v: Float) -> Int {
+        var lo = 0, hi = a.count
+        while lo < hi { let mid = (lo + hi) / 2; if a[mid] < v { lo = mid + 1 } else { hi = mid } }
+        return min(lo, a.count - 1)
+    }
+
+    /// Linear-light RGBA floats, top row first, of `image`'s first `w × h` pixels from its origin.
+    static func pixels(_ image: CIImage, w: Int, h: Int, context: CIContext = Renderer.shared.context) -> [Float] {
+        var px = [Float](repeating: 0, count: w * h * 4)
+        guard let linear = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else { return px }
+        px.withUnsafeMutableBytes { buf in
+            context.render(image, toBitmap: buf.baseAddress!, rowBytes: w * 16,
+                           bounds: CGRect(x: image.extent.minX, y: image.extent.minY, width: CGFloat(w), height: CGFloat(h)),
+                           format: .RGBAf, colorSpace: linear)
+        }
+        return px
+    }
+
+    static func image(_ px: [Float], w: Int, h: Int) -> CIImage {
+        let linear = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+        let data = px.withUnsafeBytes { Data($0) }
+        return CIImage(bitmapData: data, bytesPerRow: w * 16, size: CGSize(width: w, height: h), format: .RGBAf, colorSpace: linear)
+    }
+
     static func srgbToLinear(_ c: Double) -> Double {
         c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
     }
