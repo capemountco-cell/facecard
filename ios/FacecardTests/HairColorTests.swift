@@ -1,0 +1,123 @@
+import XCTest
+import CoreImage
+import UIKit
+@testable import Facecard
+
+/// Hair colour: the on-device hair model must match the original MediaPipe model, and dyeing
+/// must change the hair only. Also writes before/after images to SCREENSHOT_DIR for review.
+final class HairColorTests: XCTestCase {
+    static let fixtures = ["short-afro", "coily", "landscape-centred", "square", "portrait"]
+
+    private func fixture(_ name: String, _ ext: String = "jpg") throws -> UIImage {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: ext), name)
+        return try XCTUnwrap(UIImage(contentsOfFile: url.path), name)
+    }
+
+    private func gray(_ cg: CGImage, side: Int) -> [Float] {
+        var bytes = [UInt8](repeating: 0, count: side * side)
+        bytes.withUnsafeMutableBytes { buf in
+            let ctx = CGContext(data: buf.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return bytes.map { Float($0) / 255 }
+    }
+
+    func testModelIsBundled() {
+        XCTAssertTrue(HairSegmentation.isAvailable)
+    }
+
+    func testCoreMLMaskMatchesMediaPipe() throws {
+        for name in Self.fixtures {
+            let photo = try XCTUnwrap(fixture(name).cgImage)
+            let expected = gray(try XCTUnwrap(fixture("\(name)-hair", "png").cgImage), side: 128)
+            let got = gray(try XCTUnwrap(HairSegmentation.segment(photo), "\(name): no mask"), side: 128)
+            var inter: Float = 0, union: Float = 0, diff: Float = 0
+            for i in 0..<expected.count {
+                let a = expected[i] > 0.5, b = got[i] > 0.5
+                if a && b { inter += 1 }
+                if a || b { union += 1 }
+                diff += abs(expected[i] - got[i])
+            }
+            let iou = inter / max(1, union), mad = diff / Float(expected.count)
+            print("HAIR \(name): IoU \(iou), mean diff \(mad)")
+            XCTAssertGreaterThan(iou, 0.85, name)
+            XCTAssertLessThan(mad, 0.05, name)
+        }
+    }
+
+    func testDyeChangesOnlyTheHair() throws {
+        let photo = try fixture("square").normalized(maxEdge: 600)
+        let cg = try XCTUnwrap(photo.cgImage)
+        let seg = try XCTUnwrap(HairSegmentation.segment(cg))
+        let face = FaceAnalyzer.detectFace(cg)
+        let input = EditInput(image: CIImage(cgImage: cg), face: face, hairMask: seg)
+        let out = try XCTUnwrap(Renderer.shared.cgImage(EffectEngine.apply(.hairColor(.lime), level: 1, to: input)))
+        let mask = try XCTUnwrap(HairDye.mask(from: seg, width: cg.width, height: cg.height, face: face?.rect(in: CGSize(width: cg.width, height: cg.height))))
+        let a = rgba(cg), b = rgba(out)
+        XCTAssertEqual(a.count, b.count)
+        var outsideMax = 0, hairG: Double = 0, hairR: Double = 0, hairB: Double = 0, n = 0.0
+        for i in 0..<(cg.width * cg.height) {
+            let m = mask.values[i]
+            if m == 0 {
+                for c in 0..<3 { outsideMax = max(outsideMax, abs(Int(a[i * 4 + c]) - Int(b[i * 4 + c]))) }
+            } else if m > 0.9 {
+                hairR += Double(b[i * 4]); hairG += Double(b[i * 4 + 1]); hairB += Double(b[i * 4 + 2]); n += 1
+            }
+        }
+        print("HAIR dye: outside max diff \(outsideMax), hair mean RGB \(hairR / n) \(hairG / n) \(hairB / n)")
+        XCTAssertLessThanOrEqual(outsideMax, 1, "pixels outside the hair must not change")
+        XCTAssertGreaterThan(n, 1000)
+        XCTAssertGreaterThan(hairG / n, hairR / n, "lime hair is green")
+        XCTAssertGreaterThan(hairG / n, hairB / n * 1.5, "lime hair is green")
+        XCTAssertGreaterThan(hairG / n, 90, "dark hair is lifted")
+    }
+
+    func testRequiresHair() {
+        let input = EditInput(image: CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 10, height: 10)))
+        XCTAssertEqual(EffectEngine.requirementError(tool: .hairColors, input: input), .noHair)
+    }
+
+    /// Before/after sheets for each sample photo, saved for review in the CI "screenshots" artifact.
+    func testWriteHairColorSheets() throws {
+        let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("screenshots")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let shades: [HairShade] = [.lime, .blonde, .platinum, .honeyBlonde, .pink, .blue]
+        for name in Self.fixtures {
+            let photo = try fixture(name).normalized(maxEdge: 700)
+            let cg = try XCTUnwrap(photo.cgImage)
+            let seg = try XCTUnwrap(HairSegmentation.segment(cg))
+            let input = EditInput(image: CIImage(cgImage: cg), face: FaceAnalyzer.detectFace(cg), hairMask: seg)
+            var tiles: [(String, UIImage)] = [("Original", photo)]
+            for s in shades {
+                let ui = try XCTUnwrap(Renderer.shared.uiImage(EffectEngine.apply(.hairColor(s), level: 1, to: input)))
+                tiles.append((s.rawValue, ui))
+            }
+            let tw: CGFloat = 300, th = tw * photo.size.height / photo.size.width
+            let sheet = UIGraphicsImageRenderer(size: CGSize(width: tw * 4, height: th * 2)).image { _ in
+                for (i, t) in tiles.enumerated() {
+                    let r = CGRect(x: CGFloat(i % 4) * tw, y: CGFloat(i / 4) * th, width: tw, height: th)
+                    t.1.draw(in: r)
+                    let label = NSAttributedString(string: t.0, attributes: [
+                        .font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.white,
+                        .strokeColor: UIColor.black, .strokeWidth: -3])
+                    label.draw(at: CGPoint(x: r.minX + 8, y: r.minY + 6))
+                }
+            }
+            try sheet.jpegData(compressionQuality: 0.85)?.write(to: dir.appendingPathComponent("haircolor-\(name).jpg"))
+        }
+    }
+
+    private func rgba(_ cg: CGImage) -> [UInt8] {
+        let w = cg.width, h = cg.height
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        px.withUnsafeMutableBytes { buf in
+            let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return px
+    }
+}

@@ -114,7 +114,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
 
     var needsPerson: Bool {
         switch self {
-        case .hairColors, .backgrounds, .blur: return true
+        case .backgrounds, .blur: return true
         default: return false
         }
     }
@@ -171,20 +171,24 @@ enum MakeupLook: String, CaseIterable, Codable {
 }
 
 enum HairShade: String, CaseIterable, Codable {
-    case black = "Black", brown = "Brown", auburn = "Auburn", blonde = "Blonde", red = "Red", pink = "Pink",
-         purple = "Purple", blue = "Blue", green = "Green", silver = "Silver"
+    case black = "Black", brown = "Brown", auburn = "Auburn", honeyBlonde = "Honey Blonde", blonde = "Blonde",
+         platinum = "Platinum", red = "Red", pink = "Pink", purple = "Purple", blue = "Blue", lime = "Lime Green",
+         mint = "Mint", silver = "Silver"
     var color: RGB {
         switch self {
         case .black: return RGB(hex: 0x1A1412)
-        case .brown: return RGB(hex: 0x5A3A24)
-        case .auburn: return RGB(hex: 0x8A3B1E)
-        case .blonde: return RGB(hex: 0xD8B57A)
-        case .red: return RGB(hex: 0xB0201C)
-        case .pink: return RGB(hex: 0xE87AA8)
-        case .purple: return RGB(hex: 0x7E4FC2)
-        case .blue: return RGB(hex: 0x2F5FBF)
-        case .green: return RGB(hex: 0x3A8C4A)
-        case .silver: return RGB(hex: 0xC9CCD2)
+        case .brown: return RGB(hex: 0x6B452A)
+        case .auburn: return RGB(hex: 0x9A4522)
+        case .honeyBlonde: return RGB(hex: 0xC9A15C)
+        case .blonde: return RGB(hex: 0xE2C27E)
+        case .platinum: return RGB(hex: 0xECE6D6)
+        case .red: return RGB(hex: 0xC0241E)
+        case .pink: return RGB(hex: 0xF07EB0)
+        case .purple: return RGB(hex: 0x8658D0)
+        case .blue: return RGB(hex: 0x2F6FE0)
+        case .lime: return RGB(hex: 0x9FD82C)
+        case .mint: return RGB(hex: 0x8FD9B0)
+        case .silver: return RGB(hex: 0xC8CCD4)
         }
     }
 }

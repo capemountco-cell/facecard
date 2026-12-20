@@ -6,14 +6,17 @@ struct EditInput {
     var image: CIImage
     var face: FaceGeometry?
     var personMask: CGImage?
+    var hairMask: CGImage?
     /// Normalized (0...1, bottom-left origin) points for the Heal tool.
     var healSpots: [CGPoint] = []
 }
 
 enum EffectError: LocalizedError, Equatable {
-    case noFace, noPerson
+    case noFace, noPerson, noHair
     var errorDescription: String? {
         switch self {
+        case .noHair: return "Couldn't find hair in this photo."
+
         case .noFace: return "No face found in this photo. Try a clearer, front-facing portrait."
         case .noPerson: return "Couldn't find a person in this photo."
         }
@@ -27,6 +30,7 @@ enum EffectEngine {
     static func requirementError(tool: ToolKind, input: EditInput) -> EffectError? {
         if tool.needsFace, input.face == nil { return .noFace }
         if tool.needsPerson, input.personMask == nil { return .noPerson }
+        if tool == .hairColors, input.hairMask == nil { return .noHair }
         return nil
     }
 
@@ -230,33 +234,13 @@ enum EffectEngine {
 
     // MARK: - Hair
 
-    static func hairMask(_ input: EditInput) -> CIImage? {
-        guard let pm = input.personMask else { return nil }
-        let img = input.image
-        let size = img.extent.size
-        let person = MaskBuilder.resized(pm, to: img.extent)
-        guard let face = input.face else { return nil }
-        let fr = face.rect(in: size)
-        // Region where hair can be: around and above the head, down to slightly below the chin.
-        let region = CGRect(x: fr.minX - fr.width * 0.9, y: fr.minY - fr.height * 0.15,
-                            width: fr.width * 2.8, height: size.height)
-        let allowed = MaskBuilder.mask(size: size, shapes: [.init(kind: .ellipse(region.insetBy(dx: 0, dy: -fr.height)))], feather: fr.width * 0.1)
-        // Remove skin of the face and the neck below the chin.
-        let skin = face.skinEllipse(in: size)
-        let neck = CGRect(x: fr.minX + fr.width * 0.15, y: 0, width: fr.width * 0.7, height: fr.minY + fr.height * 0.2)
-        let exclude = MaskBuilder.mask(size: size, shapes: [.init(kind: .ellipse(skin.insetBy(dx: fr.width * 0.03, dy: fr.height * 0.03))),
-                                                            .init(kind: .ellipse(neck))], feather: fr.width * 0.04)
-        return MaskBuilder.subtract(MaskBuilder.multiply(person, allowed), exclude)
-    }
-
     static func hairColor(_ input: EditInput, shade: HairShade, strength: CGFloat) -> CIImage {
         let img = input.image
-        guard strength > 0, let mask = hairMask(input) else { return img }
-        let lift = max(0, shade.color.luminance - 0.25) * 0.35
-        let base = img.applyingFilter("CIColorControls", parameters: [kCIInputBrightnessKey: lift, kCIInputContrastKey: 1.0 + lift * 0.4, kCIInputSaturationKey: 0.6])
-        let colored = solid(shade.color, extent: img.extent).applyingFilter("CIColorBlendMode", parameters: [kCIInputBackgroundImageKey: base]).cropped(to: img.extent)
-        let overlay = solid(shade.color, extent: img.extent).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: colored]).cropped(to: img.extent)
-        return blend(overlay, over: img, mask: MaskBuilder.scale(mask, by: 0.9 * strength))
+        let w = Int(img.extent.width.rounded()), h = Int(img.extent.height.rounded())
+        guard strength > 0, w > 0, h > 0, let seg = input.hairMask,
+              let mask = HairDye.mask(from: seg, width: w, height: h, face: input.face?.rect(in: img.extent.size)) else { return img }
+        // A: a soft tint, E: a full salon colour.
+        return HairDye.apply(img, mask: mask, color: shade.color, amount: Float(0.4 + 0.6 * strength))
     }
 
     // MARK: - Reshape
