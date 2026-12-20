@@ -6,16 +6,14 @@ struct EditInput {
     var image: CIImage
     var face: FaceGeometry?
     var personMask: CGImage?
-    var hairMask: CGImage?
     /// Normalized (0...1, bottom-left origin) points for the Heal tool.
     var healSpots: [CGPoint] = []
 }
 
 enum EffectError: LocalizedError, Equatable {
-    case noFace, noPerson, noHair
+    case noFace, noPerson
     var errorDescription: String? {
         switch self {
-        case .noHair: return "Couldn't find hair in this photo."
 
         case .noFace: return "No face found in this photo. Try a clearer, front-facing portrait."
         case .noPerson: return "Couldn't find a person in this photo."
@@ -30,7 +28,6 @@ enum EffectEngine {
     static func requirementError(tool: ToolKind, input: EditInput) -> EffectError? {
         if tool.needsFace, input.face == nil { return .noFace }
         if tool.needsPerson, input.personMask == nil { return .noPerson }
-        if tool == .hairColors, input.hairMask == nil { return .noHair }
         return nil
     }
 
@@ -54,7 +51,6 @@ enum EffectEngine {
             case .enhance: return enhance(img, strength: l)
             }
         case .makeup(let look): return makeup(input, look: look, strength: l)
-        case .hairColor(let shade): return hairColor(input, shade: shade, strength: l)
         case .reshape(let kind): return reshape(input, kind: kind, strength: l)
         case .filter(let f): return filter(img, preset: f, strength: l)
         case .glow(let g): return glow(img, style: g, strength: l)
@@ -233,15 +229,6 @@ enum EffectEngine {
     }
 
     // MARK: - Hair
-
-    static func hairColor(_ input: EditInput, shade: HairShade, strength: CGFloat) -> CIImage {
-        let img = input.image
-        let w = Int(img.extent.width.rounded()), h = Int(img.extent.height.rounded())
-        guard strength > 0, w > 0, h > 0, let seg = input.hairMask,
-              let mask = HairDye.mask(from: seg, width: w, height: h, face: input.face?.rect(in: img.extent.size)) else { return img }
-        // A: a soft tint, E: a full salon colour.
-        return HairDye.apply(img, mask: mask, color: shade.color, amount: Float(0.4 + 0.6 * strength))
-    }
 
     // MARK: - Reshape
 

@@ -84,8 +84,7 @@ final class EditorModel {
     }
 
     func input(for img: UIImage) -> EditInput {
-        EditInput(image: img.ciImageUp ?? CIImage(), face: analysis.face, personMask: analysis.personMask,
-                  hairMask: analysis.hairMask, healSpots: healSpots)
+        EditInput(image: img.ciImageUp ?? CIImage(), face: analysis.face, personMask: analysis.personMask, healSpots: healSpots)
     }
 
     // MARK: Tool lifecycle
@@ -197,7 +196,6 @@ final class EditorModel {
         guard let tool = activeTool, !tool.isAI, tool != .crop, tool != .adjustments else { return }
         let small = image.normalized(maxEdge: 520)
         let inp = EditInput(image: small.ciImageUp ?? CIImage(), face: analysis.face, personMask: analysis.personMask,
-                            hairMask: analysis.hairMask,
                             healSpots: [])
         let level = strength.level
         let face = analysis.face
