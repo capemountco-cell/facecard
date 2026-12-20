@@ -14,12 +14,5 @@ struct FacecardApp: App {
 }
 
 struct RootView: View {
-    @AppStorage("onboarded") private var onboarded = false
-    var body: some View {
-        if onboarded {
-            HomeView()
-        } else {
-            OnboardingView { withAnimation(.easeInOut) { onboarded = true } }
-        }
-    }
+    var body: some View { HomeView() }
 }

@@ -6,7 +6,6 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @Query private var projects: [EditProject]
     @AppStorage("interfaceGender") private var gender: InterfaceGender = .female
-    @AppStorage("onboarded") private var onboarded = true
     @State private var serverStatus: String = "Checking…"
     @State private var confirmClear = false
     @State private var doc: LegalDoc?
@@ -33,7 +32,6 @@ struct SettingsView: View {
                 Section("About") {
                     Button("Privacy Policy") { doc = .privacy }
                     Button("Terms of Use") { doc = .terms }
-                    Button("Show Welcome Screen") { onboarded = false; dismiss() }
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
                 }
             }
