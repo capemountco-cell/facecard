@@ -3,7 +3,7 @@ import SwiftData
 import PhotosUI
 import Photos
 
-enum HomeTab: String, CaseIterable { case photos = "Photos", collections = "Collections" }
+enum HomeTab: String, CaseIterable { case photos = "Photos", edits = "Edits" }
 
 /// Identifies the editor session presented full-screen.
 struct EditorSession: Identifiable {
@@ -22,18 +22,22 @@ struct HomeView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var loading = false
     @State private var error: String?
+    @State private var selectingEdits = false
+    /// Edits picked with "Edit again" that open one after another.
+    @State private var editQueue: [EditProject] = []
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if tab == .photos { header }
             Group {
                 switch tab {
                 case .photos: PhotosTab(library: library, showAlbums: $showAlbums, open: openAsset)
-                case .collections: CollectionsTab(open: openProject)
+                case .edits:
+                    EditsTab(open: openProject, openMany: openQueue, showSettings: { showSettings = true }, selecting: $selectingEdits)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            bottomBar
+            if !(tab == .edits && selectingEdits) { bottomBar }
         }
         .background(Theme.background.ignoresSafeArea())
         .overlay { if loading { ProgressView().controlSize(.large).padding(28).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } }
@@ -42,7 +46,7 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { img in if let img { Task { await startProject(with: img) } } }.ignoresSafeArea()
         }
-        .fullScreenCover(item: $session) { EditorView(model: $0.model) }
+        .fullScreenCover(item: $session, onDismiss: openNextInQueue) { EditorView(model: $0.model) }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task {
@@ -132,6 +136,21 @@ struct HomeView: View {
         context.insert(project)
         try? context.save()
         session = EditorSession(model: EditorModel(project: project, original: img, current: img))
+    }
+
+    private func openQueue(_ projects: [EditProject]) {
+        guard let first = projects.first else { return }
+        editQueue = Array(projects.dropFirst())
+        openProject(first)
+    }
+
+    private func openNextInQueue() {
+        guard !editQueue.isEmpty else { return }
+        let next = editQueue.removeFirst()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            openProject(next)
+        }
     }
 
     private func openProject(_ project: EditProject) {

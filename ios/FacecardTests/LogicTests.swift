@@ -144,6 +144,35 @@ final class CatalogTests: XCTestCase {
         XCTAssertTrue(p.currentFile.hasPrefix(p.id.uuidString))
         XCTAssertEqual(Set(p.allFiles).count, 3)
     }
+
+    func testEditsSummaryCountsAndFilters() {
+        let untouched = EditProject()                       // opened but never edited: hidden
+        let fresh = EditProject(); fresh.record(tool: "Hair colors")
+        let saved = EditProject(); saved.record(tool: "Retouch"); saved.savedToPhotosAt = saved.updatedAt.addingTimeInterval(2)
+        let changed = EditProject(); changed.record(tool: "Smiles")
+        changed.savedToPhotosAt = changed.updatedAt.addingTimeInterval(-60)   // edited again after saving
+        let s = EditsSummary([fresh, untouched, saved, changed])
+        XCTAssertEqual(s.edits.map(\.id), [fresh.id, saved.id, changed.id])
+        XCTAssertEqual(s.unsaved.map(\.id), [fresh.id, changed.id])
+        XCTAssertEqual(s.count(.saved), 1)
+        XCTAssertEqual(s.count(.all), 3)
+        XCTAssertFalse(s.showsFilters)
+        XCTAssertTrue(s.showsTips)
+        XCTAssertEqual(fresh.editLabel, "Hair colors")
+        XCTAssertEqual(untouched.editLabel, "Edited")
+        XCTAssertEqual(EditsSummary.bannerText(1), "1 edit isn't in Photos yet")
+        XCTAssertEqual(EditsSummary.bannerText(3), "3 edits aren't in Photos yet")
+        XCTAssertEqual(EditsSummary.countText(1), "1 edited photo")
+    }
+
+    func testEditsLayoutGrowsWithTheNumberOfEdits() {
+        let many = (0..<8).map { _ in let p = EditProject(); p.record(tool: "Filters"); return p }
+        let s = EditsSummary(many)
+        XCTAssertTrue(s.showsFilters)
+        XCTAssertFalse(s.showsTips)
+        XCTAssertTrue(EditsSummary(Array(many.prefix(3))).showsTips)
+        XCTAssertFalse(EditsSummary(Array(many.prefix(3))).showsFilters)
+    }
 }
 
 final class AIClientTests: XCTestCase {

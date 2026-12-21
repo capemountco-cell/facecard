@@ -54,6 +54,42 @@ final class EditorScreenshotTests: XCTestCase {
         XCTAssertGreaterThan(shot.size.width, 0)
     }
 
+    /// The Edits tab with a mix of saved and unsaved edits, in normal and select mode.
+    func testEditsTab() async throws {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
+            throw XCTSkip("No window scene")
+        }
+        let container = try ModelContainer(for: EditProject.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let names = ["short-afro-ai-lime", "short-afro-ai-platinum", "short-afro-ai-blonde", "portrait", "square", "landscape-centred", "coily"]
+        let tools = ["Hair colors", "Hair colors", "Hair colors", "Retouch", "Smiles", "Beards", "Hairstyles"]
+        for (i, name) in names.enumerated() {
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "jpg"), name)
+            let img = try XCTUnwrap(UIImage(contentsOfFile: url.path))
+            let p = EditProject(createdAt: Date(timeIntervalSinceNow: Double(-i * 60)))
+            p.record(tool: tools[i])
+            p.updatedAt = Date(timeIntervalSinceNow: Double(-i * 60))
+            if i % 3 == 2 || i >= 4 { p.savedToPhotosAt = p.updatedAt.addingTimeInterval(5) }
+            try ImageStore.shared.save(ImageStore.thumbnail(of: img), name: p.thumbnailFile, quality: 0.85)
+            container.mainContext.insert(p)
+        }
+        try container.mainContext.save()
+
+        for selecting in [false, true] {
+            let view = EditsTabPreview(selecting: selecting).modelContainer(container)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: view)
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .milliseconds(900))
+            let shot = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            }
+            try shot.pngData()?.write(to: outputDir.appendingPathComponent(selecting ? "edits-select.png" : "edits.png"))
+            window.isHidden = true
+            window.rootViewController = nil
+            XCTAssertGreaterThan(shot.size.width, 0)
+        }
+    }
+
     func testEditorOpensCentredOnTheFace() async throws {
         let container = try ModelContainer(for: EditProject.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
@@ -110,5 +146,14 @@ final class EditorScreenshotTests: XCTestCase {
         let request = VNDetectFaceRectanglesRequest()
         try VNImageRequestHandler(cgImage: cg).perform([request])
         return (request.results ?? []).map(\.boundingBox)
+    }
+}
+
+/// Hosts the Edits tab for screenshots, with select mode on or off.
+private struct EditsTabPreview: View {
+    @State var selecting: Bool
+    var body: some View {
+        EditsTab(open: { _ in }, openMany: { _ in }, showSettings: {}, selecting: $selecting)
+            .background(Theme.background.ignoresSafeArea())
     }
 }
