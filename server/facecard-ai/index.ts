@@ -51,6 +51,7 @@ const CATALOGUE: Record<string, Record<string, string>> = {
     "Short Afro": "restyle the hair into a short, shaped natural afro (teeny-weeny afro) with tapered sides, same colour.",
     "Knotless Braids": "restyle the hair into long, medium-size knotless box braids, same colour.",
     "Boho Braids": "restyle the hair into long, waist-length boho knotless braids: medium knotless box braids with loose, curly strands left out all along each braid and loose curly ends, the braiding hair a natural blend of dark brown and warm honey-blonde (a 1B/27/30 mix) with the darker colour at the roots, neat parts and a soft, voluminous bohemian look.",
+    "Honey Boho Braids": "restyle the hair into long, waist-length honey boho braids: small, thin knotless braids in M27/30 braiding hair (a blend of honey blonde and light golden brown) with a little dark brown (colour 4) mixed in and darker at the roots, and lots of loose, soft, beachy water-wave curls (loose S-shaped waves, not tight spirals) in colour 30, a soft, muted light honey-brown (not orange), left out all along the braids and at the ends so the waves cover much of the braids; neat parts and a soft, airy, sunlit bohemian look.",
     "Fulani Braids": "restyle the hair into Fulani braids: cornrows along the scalp with long braids, a centre braid and a few beads, same colour.",
     "Bantu Knots": "restyle the hair into neat Bantu knots in sections across the head, same colour.",
     "Passion Twists": "restyle the hair into long, bohemian passion twists, same colour.",

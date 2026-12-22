@@ -156,7 +156,11 @@ describe("hair colours", async () => {
 });
 
 describe("hairstyles", () => {
-  it("include Boho Braids with a preview", () => {
+  it("include both boho braid looks with previews", () => {
+    expect(AI_OPTIONS["hairstyles"]).toContain("Honey Boho Braids");
+    expect(previewURL("hairstyles", "Honey Boho Braids")).toBe(
+      "/previews/ai-hairstyles-honey-boho-braids-f.jpg",
+    );
     expect(AI_OPTIONS["hairstyles"]).toContain("Boho Braids");
     expect(previewURL("hairstyles", "Boho Braids")).toBe(
       "/previews/ai-hairstyles-boho-braids-f.jpg",

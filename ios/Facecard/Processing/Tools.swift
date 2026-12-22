@@ -309,8 +309,8 @@ enum ToolCatalog {
                        "Pixie Cut", "Buzz Cut", "Curly Top", "Slick Back", "Long Hair",
                        // Afro-textured styles
                        "Waves", "High Top Fade", "Burst Fade", "Taper Fade", "Short Twists", "Locs", "Cornrows", "Afro",
-                       "Short Afro", "Knotless Braids", "Boho Braids", "Fulani Braids", "Bantu Knots", "Passion Twists",
-                       "Faux Locs", "Silk Press", "Afro Puff", "Twist Out"],
+                       "Short Afro", "Knotless Braids", "Boho Braids", "Honey Boho Braids", "Fulani Braids", "Bantu Knots",
+                       "Passion Twists", "Faux Locs", "Silk Press", "Afro Puff", "Twist Out"],
         "smiles": ["Smile", "Big Smile", "Grin", "Neutral"],
         "emotions": ["Happy", "Surprised", "Laughing", "Serious", "Confident"],
         "age": ["Younger", "Older", "Senior"],
