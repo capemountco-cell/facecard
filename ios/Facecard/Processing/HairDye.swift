@@ -142,14 +142,28 @@ enum HairDye {
 
     // MARK: - AI hair colour finishing
 
-    /// Measured from salon reference photos (sRGB 0...255, median of the hair): what a natural
-    /// dye job in these shades looks like. Other shades keep the AI's own colour.
+    /// The shade each AI hair colour is corrected toward (sRGB 0...255, median of the hair).
+    /// Lime Green, Blonde, Platinum and Copper Brown are measured from photos of real dye jobs.
+    /// The other store-style shades are the AI's own result on neutral studio portraits, so a
+    /// photo with warm, cool or dim light still lands on the same shade. Other shades keep the
+    /// AI's own colour; Ash Blonde does too, because pulling it to a neutral ash in warm light
+    /// turns it grey.
     static func referenceTarget(for shade: String) -> RGB? {
         switch shade {
         case "Lime Green": return RGB(162 / 255, 182 / 255, 70 / 255)
         case "Blonde": return RGB(187 / 255, 160 / 255, 115 / 255)
         case "Platinum": return RGB(200 / 255, 185 / 255, 175 / 255)
-        case "Copper Brown": return RGB(92 / 255, 52 / 255, 32 / 255)
+        case "Copper Brown": return RGB(79 / 255, 46 / 255, 33 / 255)
+        case "Cinnamon": return RGB(59 / 255, 35 / 255, 26 / 255)
+        case "Copper": return RGB(94 / 255, 40 / 255, 20 / 255)
+        case "Golden Brown": return RGB(72 / 255, 49 / 255, 35 / 255)
+        case "Caramel": return RGB(84 / 255, 57 / 255, 41 / 255)
+        case "Chestnut": return RGB(53 / 255, 34 / 255, 27 / 255)
+        case "Mahogany": return RGB(42 / 255, 20 / 255, 21 / 255)
+        case "Burgundy": return RGB(45 / 255, 16 / 255, 20 / 255)
+        case "Dark Chocolate": return RGB(36 / 255, 27 / 255, 24 / 255)
+        case "Strawberry Blonde": return RGB(125 / 255, 82 / 255, 57 / 255)
+        case "Rose Gold": return RGB(141 / 255, 93 / 255, 78 / 255)
         default: return nil
         }
     }

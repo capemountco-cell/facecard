@@ -178,9 +178,22 @@ final class CatalogTests: XCTestCase {
             XCTAssertTrue(shades.contains(s), s)
         }
         XCTAssertEqual(Set(shades).count, shades.count)
+        // Store-style shades are corrected toward a target (all have more red than green); Ash Blonde
+        // keeps the AI's colour so warm light doesn't turn it grey.
+        let boxShades = ["Copper Brown", "Cinnamon", "Copper", "Golden Brown", "Caramel", "Chestnut", "Mahogany",
+                         "Burgundy", "Dark Chocolate", "Strawberry Blonde", "Rose Gold"]
+        for s in boxShades {
+            let t = try XCTUnwrap(HairDye.referenceTarget(for: s), s)
+            XCTAssertGreaterThan(t.r, t.g, s)
+        }
+        XCTAssertNil(HairDye.referenceTarget(for: "Ash Blonde"))
         let copper = try XCTUnwrap(HairDye.referenceTarget(for: "Copper Brown"))
-        XCTAssertGreaterThan(copper.r, copper.g)
         XCTAssertGreaterThan(copper.g, copper.b)
+        // Lightest to darkest stays in order, so tiles and results read like a dye shelf.
+        func luma(_ s: String) -> CGFloat { let t = HairDye.referenceTarget(for: s)!; return 0.2126 * t.r + 0.7152 * t.g + 0.0722 * t.b }
+        XCTAssertGreaterThan(luma("Rose Gold"), luma("Caramel"))
+        XCTAssertGreaterThan(luma("Caramel"), luma("Chestnut"))
+        XCTAssertGreaterThan(luma("Chestnut"), luma("Dark Chocolate"))
     }
 
     func testEditsLayoutGrowsWithTheNumberOfEdits() {
