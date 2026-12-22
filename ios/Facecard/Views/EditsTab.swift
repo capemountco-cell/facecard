@@ -16,8 +16,9 @@ extension EditProject {
         guard let saved = savedToPhotosAt else { return true }
         return updatedAt > saved.addingTimeInterval(1)
     }
-    /// Short name for the most recent edit, shown on the tile.
-    var editLabel: String { appliedTools.first ?? "Edited" }
+    /// Short name for the most recent edit, shown on the tile: the exact shade or look when
+    /// there is one ("Lime Green", "Stubble"), otherwise the tool ("Adjustments").
+    var editLabel: String { lastOption ?? appliedTools.first ?? "Edited" }
 }
 
 /// What the Edits tab shows for a list of projects (newest first).

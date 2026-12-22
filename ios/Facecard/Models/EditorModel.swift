@@ -258,7 +258,7 @@ final class EditorModel {
         guard let tool = activeTool else { return }
         if hasPendingChange, let p = preview {
             history.push(p)
-            project.record(tool: tool.title)
+            project.record(tool: tool.title, option: selected.labelForTile)
             persist()
             Task { await analyze() }
         }

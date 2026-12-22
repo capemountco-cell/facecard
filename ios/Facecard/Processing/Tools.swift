@@ -290,6 +290,15 @@ enum ToolOption: Hashable, Codable {
         case .ai(_, let o): return o
         }
     }
+
+    /// Name to show on an edited photo's tile: the exact look or shade picked, or nil for
+    /// options that only describe a slider or action (adjustments, crop, original).
+    var labelForTile: String? {
+        switch self {
+        case .original, .adjust, .crop: return nil
+        default: return title
+        }
+    }
 }
 
 enum ToolCatalog {

@@ -14,6 +14,8 @@ final class EditProject {
     var appliedTools: [String]
     /// Tool set chosen for this photo (auto-detected or picked by the user); nil until decided.
     var interfaceGender: String?
+    /// The option picked in the most recent edit, such as the hair shade ("Lime Green"); nil when that tool has none.
+    var lastOption: String?
 
     init(id: UUID = UUID(), createdAt: Date = .now) {
         self.id = id
@@ -30,7 +32,8 @@ final class EditProject {
     var isSaved: Bool { savedToPhotosAt != nil }
 
     /// Records a tool in the applied list, keeping it short and de-duplicated.
-    func record(tool: String) {
+    func record(tool: String, option: String? = nil) {
+        lastOption = option
         appliedTools.removeAll { $0 == tool }
         appliedTools.insert(tool, at: 0)
         if appliedTools.count > 12 { appliedTools = Array(appliedTools.prefix(12)) }

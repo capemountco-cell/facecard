@@ -62,11 +62,12 @@ final class EditorScreenshotTests: XCTestCase {
         let container = try ModelContainer(for: EditProject.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let names = ["short-afro-ai-lime", "short-afro-ai-platinum", "short-afro-ai-blonde", "portrait", "square", "landscape-centred", "coily"]
         let tools = ["Hair colors", "Hair colors", "Hair colors", "Retouch", "Smiles", "Beards", "Hairstyles"]
+        let shades: [String?] = ["Lime Green", "Platinum", "Blonde", "Heal", "Big Smile", nil, "Afro"]
         for (i, name) in names.enumerated() {
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: name, withExtension: "jpg"), name)
             let img = try XCTUnwrap(UIImage(contentsOfFile: url.path))
             let p = EditProject(createdAt: Date(timeIntervalSinceNow: Double(-i * 60)))
-            p.record(tool: tools[i])
+            p.record(tool: tools[i], option: shades[i])
             p.updatedAt = Date(timeIntervalSinceNow: Double(-i * 60))
             if i % 3 == 2 || i >= 4 { p.savedToPhotosAt = p.updatedAt.addingTimeInterval(5) }
             try ImageStore.shared.save(ImageStore.thumbnail(of: img), name: p.thumbnailFile, quality: 0.85)
