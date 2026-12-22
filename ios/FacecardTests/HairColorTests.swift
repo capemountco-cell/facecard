@@ -164,7 +164,8 @@ final class HairColorTests: XCTestCase {
         let lum = { (m: [Float]) in 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2] }
         let ratio = lum([0.10 * g[0], 0.12 * g[1], 0.03 * g[2]]) / lum([0.10, 0.12, 0.03])
         XCTAssertLessThanOrEqual(ratio, 2.2 * 1.01)
-        XCTAssertNil(HairDye.referenceTarget(for: "Pink"))
+        XCTAssertNil(HairDye.referenceTarget(for: "Ash Blonde"))
+        XCTAssertNil(HairDye.referenceTarget(for: "Sun-Kissed Brunette"))
     }
 
     /// True outside the reach of the hair blend.

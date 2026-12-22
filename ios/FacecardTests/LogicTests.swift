@@ -187,6 +187,10 @@ final class CatalogTests: XCTestCase {
             XCTAssertGreaterThan(t.r, t.g, s)
         }
         XCTAssertNil(HairDye.referenceTarget(for: "Ash Blonde"))
+        // Every other shade, the original ones included, is tied to a dye-like target.
+        for s in shades where s != "Ash Blonde" && s != "Sun-Kissed Brunette" {
+            XCTAssertNotNil(HairDye.referenceTarget(for: s), s)
+        }
         let copper = try XCTUnwrap(HairDye.referenceTarget(for: "Copper Brown"))
         XCTAssertGreaterThan(copper.g, copper.b)
         // Lightest to darkest stays in order, so tiles and results read like a dye shelf.

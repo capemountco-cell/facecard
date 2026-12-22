@@ -142,28 +142,43 @@ enum HairDye {
 
     // MARK: - AI hair colour finishing
 
-    /// The shade each AI hair colour is corrected toward (sRGB 0...255, median of the hair).
-    /// Lime Green, Blonde, Platinum and Copper Brown are measured from photos of real dye jobs.
-    /// The other store-style shades are the AI's own result on neutral studio portraits, so a
-    /// photo with warm, cool or dim light still lands on the same shade. Other shades keep the
-    /// AI's own colour; Ash Blonde does too, because pulling it to a neutral ash in warm light
-    /// turns it grey.
+    /// The shade each AI hair colour is corrected toward (sRGB 0...255, median of the hair), so
+    /// results look like real dye rather than the AI's own, darker and more saturated colour.
+    ///
+    /// Measured from photos of real dye jobs: Lime Green, Blonde, Platinum and Copper Brown.
+    /// For those four the AI got the hue right but the real dye came out 1.4 to 1.8 times lighter
+    /// (linear light) and a little softer. The other shades apply that to the AI's own result on
+    /// neutral studio portraits: 1.5 times lighter and 15% less saturated (golden shades keep their
+    /// saturation, or warm light turns them ashy).
+    ///
+    /// Ash Blonde and Sun-Kissed Brunette keep the AI's colour: an ash target turns grey in warm
+    /// light, and a two-tone highlighted look has no single shade to aim for.
     static func referenceTarget(for shade: String) -> RGB? {
         switch shade {
         case "Lime Green": return RGB(162 / 255, 182 / 255, 70 / 255)
         case "Blonde": return RGB(187 / 255, 160 / 255, 115 / 255)
         case "Platinum": return RGB(200 / 255, 185 / 255, 175 / 255)
         case "Copper Brown": return RGB(79 / 255, 46 / 255, 33 / 255)
-        case "Cinnamon": return RGB(59 / 255, 35 / 255, 26 / 255)
-        case "Copper": return RGB(94 / 255, 40 / 255, 20 / 255)
-        case "Golden Brown": return RGB(72 / 255, 49 / 255, 35 / 255)
-        case "Caramel": return RGB(84 / 255, 57 / 255, 41 / 255)
-        case "Chestnut": return RGB(53 / 255, 34 / 255, 27 / 255)
-        case "Mahogany": return RGB(42 / 255, 20 / 255, 21 / 255)
-        case "Burgundy": return RGB(45 / 255, 16 / 255, 20 / 255)
-        case "Dark Chocolate": return RGB(36 / 255, 27 / 255, 24 / 255)
-        case "Strawberry Blonde": return RGB(125 / 255, 82 / 255, 57 / 255)
-        case "Rose Gold": return RGB(141 / 255, 93 / 255, 78 / 255)
+        case "Honey Blonde": return RGB(140 / 255, 100 / 255, 68 / 255)
+        case "Golden Brown": return RGB(88 / 255, 61 / 255, 44 / 255)
+        case "Caramel": return RGB(102 / 255, 70 / 255, 51 / 255)
+        case "Strawberry Blonde": return RGB(151 / 255, 100 / 255, 70 / 255)
+        case "Cinnamon": return RGB(70 / 255, 45 / 255, 37 / 255)
+        case "Copper": return RGB(109 / 255, 53 / 255, 36 / 255)
+        case "Auburn": return RGB(75 / 255, 42 / 255, 33 / 255)
+        case "Chestnut": return RGB(63 / 255, 44 / 255, 37 / 255)
+        case "Mahogany": return RGB(50 / 255, 27 / 255, 28 / 255)
+        case "Burgundy": return RGB(53 / 255, 23 / 255, 27 / 255)
+        case "Dark Chocolate": return RGB(44 / 255, 35 / 255, 32 / 255)
+        case "Brown": return RGB(65 / 255, 46 / 255, 38 / 255)
+        case "Black": return RGB(24 / 255, 24 / 255, 24 / 255)
+        case "Rose Gold": return RGB(164 / 255, 115 / 255, 100 / 255)
+        case "Red": return RGB(97 / 255, 23 / 255, 27 / 255)
+        case "Pink": return RGB(174 / 255, 87 / 255, 100 / 255)
+        case "Purple": return RGB(68 / 255, 33 / 255, 81 / 255)
+        case "Blue": return RGB(26 / 255, 48 / 255, 103 / 255)
+        case "Mint": return RGB(107 / 255, 141 / 255, 115 / 255)
+        case "Silver": return RGB(121 / 255, 114 / 255, 112 / 255)
         default: return nil
         }
     }
