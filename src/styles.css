@@ -156,3 +156,16 @@
     color: var(--color-foreground);
   }
 }
+
+/* Facecard: system font and iOS-like grouped background. */
+.facecard {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  background: #f2f2f7;
+  color: #000;
+  -webkit-tap-highlight-color: transparent;
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+@keyframes fc-shimmer { from { background-position: -200px 0; } to { background-position: 200px 0; } }
+.fc-skeleton { background: linear-gradient(90deg, #e5e5ea 0, #ececf1 50%, #e5e5ea 100%); background-size: 400px 100%; animation: fc-shimmer 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .fc-skeleton { animation: none; } }

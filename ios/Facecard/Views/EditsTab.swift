@@ -125,7 +125,7 @@ struct EditsTab: View {
             .frame(height: 44)
             .padding(.horizontal, 20).padding(.top, 8)
             let unsavedPicked = selection.filter(\.needsSave).count
-            Text(unsavedPicked > 0 ? "Tap photos to pick them. \(unsavedPicked) of these aren't saved yet." : "Tap photos to pick them.")
+            Text(unsavedPicked > 0 ? "Tap photos to pick them. \(unsavedPicked) of these \(unsavedPicked == 1 ? "isn't" : "aren't") saved yet." : "Tap photos to pick them.")
                 .font(.system(size: 15)).foregroundStyle(Theme.secondaryText)
                 .padding(.horizontal, 20).padding(.top, 10)
         } else {

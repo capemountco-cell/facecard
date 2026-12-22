@@ -75,20 +75,29 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
     // Each content route, / included, must still set its own head(). Never add og:image or
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Blank" },
-      { name: "description", content: "An intentionally blank page." },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Blank" },
-      { property: "og:description", content: "An intentionally blank page." },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { name: "theme-color", content: "#F2F2F7" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Facecard" },
+      { title: "Facecard — face & photo editor" },
+      {
+        name: "description",
+        content:
+          "Try new hair colors, hairstyles, beards and smiles on your photos, then save or share them.",
+      },
+      { name: "author", content: "Facecard" },
+      { property: "og:title", content: "Facecard — face & photo editor" },
+      {
+        property: "og:description",
+        content:
+          "Try new hair colors, hairstyles, beards and smiles on your photos, then save or share them.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -96,6 +105,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         href: appCss,
       },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
