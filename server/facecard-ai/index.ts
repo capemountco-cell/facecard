@@ -50,6 +50,7 @@ const CATALOGUE: Record<string, Record<string, string>> = {
     "Afro": "restyle the hair into a full, rounded natural afro, same colour.",
     "Short Afro": "restyle the hair into a short, shaped natural afro (teeny-weeny afro) with tapered sides, same colour.",
     "Knotless Braids": "restyle the hair into long, medium-size knotless box braids, same colour.",
+    "Boho Braids": "restyle the hair into long, waist-length boho knotless braids: medium knotless box braids with loose, curly strands left out all along each braid and loose curly ends, the braiding hair a natural blend of dark brown and warm honey-blonde (a 1B/27/30 mix) with the darker colour at the roots, neat parts and a soft, voluminous bohemian look.",
     "Fulani Braids": "restyle the hair into Fulani braids: cornrows along the scalp with long braids, a centre braid and a few beads, same colour.",
     "Bantu Knots": "restyle the hair into neat Bantu knots in sections across the head, same colour.",
     "Passion Twists": "restyle the hair into long, bohemian passion twists, same colour.",

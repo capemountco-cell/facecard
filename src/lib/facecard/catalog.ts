@@ -101,6 +101,7 @@ export const AI_OPTIONS: Record<string, string[]> = {
     "Afro",
     "Short Afro",
     "Knotless Braids",
+    "Boho Braids",
     "Fulani Braids",
     "Bantu Knots",
     "Passion Twists",

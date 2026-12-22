@@ -154,3 +154,12 @@ describe("hair colours", async () => {
     for (const s of shades) expect(previewURL("hairColors", s)).not.toBeNull();
   });
 });
+
+describe("hairstyles", () => {
+  it("include Boho Braids with a preview", () => {
+    expect(AI_OPTIONS["hairstyles"]).toContain("Boho Braids");
+    expect(previewURL("hairstyles", "Boho Braids")).toBe(
+      "/previews/ai-hairstyles-boho-braids-f.jpg",
+    );
+  });
+});
