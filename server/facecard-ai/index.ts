@@ -121,6 +121,7 @@ const CATALOGUE: Record<string, Record<string, string>> = {
     "Mahogany": dye("mahogany, a deep red-violet brown"),
     "Burgundy": dye("burgundy, a deep wine red with a violet undertone"),
     "Dark Chocolate": dye("dark chocolate brown, a deep neutral dark brown, almost black in the shadows"),
+    "Sun-Kissed Brunette": dye("a sun-kissed dark brunette: a deep, cool dark-brown base that is almost black in the shadows and at the roots, with soft caramel and light golden-brown highlights woven through the hair, brightest on the mid-lengths and ends where the sun would lighten them, like a dark brown colour with a highlighting kit"),
     "Strawberry Blonde": dye("strawberry blonde, a light golden blonde with a soft peachy-copper tint"),
     "Ash Blonde": dye("ash blonde, a cool, smoky medium blonde with no yellow or orange"),
     "Rose Gold": dye("rose gold, a soft pinkish-peach blonde"),

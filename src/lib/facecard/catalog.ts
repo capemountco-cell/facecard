@@ -67,6 +67,7 @@ export const AI_OPTIONS: Record<string, string[]> = {
     "Mahogany",
     "Burgundy",
     "Dark Chocolate",
+    "Sun-Kissed Brunette",
     "Brown",
     "Black",
     "Rose Gold",

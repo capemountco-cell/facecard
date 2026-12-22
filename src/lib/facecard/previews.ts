@@ -1,5 +1,7 @@
 // List of the option preview images in public/previews (copied from the iOS app's assets).
 export const PREVIEW_FILES = new Set<string>([
+  "ai-hairColors-sun-kissed-brunette-f",
+  "ai-hairColors-sun-kissed-brunette-m",
   "ai-hairColors-copper-brown-f",
   "ai-hairColors-copper-brown-m",
   "ai-hairColors-cinnamon-f",
