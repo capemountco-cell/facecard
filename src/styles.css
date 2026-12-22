@@ -157,6 +157,13 @@
   }
 }
 
+/* Facecard: every screen uses the iOS grouped grey. Paint the page itself in it too, so
+   Safari's bars (which sample the page background) match instead of showing white. */
+html,
+body {
+  background-color: #f2f2f7;
+}
+
 /* Facecard: system font and iOS-like grouped background. */
 .facecard {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, system-ui, sans-serif;
