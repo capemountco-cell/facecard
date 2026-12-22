@@ -123,7 +123,10 @@ enum AIBlendPlan {
                 let b = GeometryMath.bounds(pts)
                 shapes.append(ellipse(CGPoint(x: b.midX, y: b.midY), max(b.width * 1.3, w * 0.12), max(b.height * 1.9, h * 0.06)))
             }
-            guard shapes.count == 2 else { return nil }
+            if shapes.count < 2 {
+                // No eye outlines: where eyes sit in a face box.
+                shapes = [0.3, 0.7].map { ellipse(CGPoint(x: r.minX + w * $0, y: r.minY + h * 0.62), w * 0.24, h * 0.12) }
+            }
             return Region(include: shapes, exclude: [], feather: max(1.5, w * 0.015))
         case "age", "gender":
             return Region(include: [ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.35), w * 2.8, h * 3.6)], exclude: [], feather: feather)
