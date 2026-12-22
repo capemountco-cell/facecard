@@ -169,3 +169,8 @@
 @keyframes fc-shimmer { from { background-position: -200px 0; } to { background-position: 200px 0; } }
 .fc-skeleton { background: linear-gradient(90deg, #e5e5ea 0, #ececf1 50%, #e5e5ea 100%); background-size: 400px 100%; animation: fc-shimmer 1.2s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .fc-skeleton { animation: none; } }
+
+/* Hide Lovable's floating "Edit with Lovable" badge: on phones it covers the bottom bar and blocks taps. */
+#lovable-badge {
+  display: none !important;
+}
