@@ -4,6 +4,7 @@ import { PREVIEW_FILES } from "./previews";
 export type ToolId =
   | "hairColors"
   | "hairstyles"
+  | "eyeColors"
   | "beards"
   | "smiles"
   | "emotions"
@@ -28,6 +29,7 @@ export interface Tool {
 export const TOOLS: Tool[] = [
   { id: "hairColors", title: "Hair colors", ai: true },
   { id: "hairstyles", title: "Hairstyles", ai: true },
+  { id: "eyeColors", title: "Eye colors", ai: true },
   { id: "beards", title: "Beards", ai: true },
   { id: "smiles", title: "Smiles", ai: true },
   { id: "emotions", title: "Emotions", ai: true },
@@ -126,6 +128,22 @@ export const AI_OPTIONS: Record<string, string[]> = {
   emotions: ["Happy", "Surprised", "Laughing", "Serious", "Confident"],
   age: ["Younger", "Older", "Senior"],
   gender: ["Swap"],
+  eyeColors: [
+    "Hazel Green",
+    "Green",
+    "Emerald",
+    "Hazel",
+    "Amber",
+    "Honey",
+    "Light Brown",
+    "Dark Brown",
+    "Grey",
+    "Blue Grey",
+    "Blue",
+    "Ice Blue",
+    "Sapphire",
+    "Violet",
+  ],
   glasses: ["Classic", "Round", "Aviator", "Sunglasses", "Cat-eye", "None"],
   headshots: ["Studio", "Corporate", "Outdoor", "Creative"],
   hair: ["Volume", "Smooth", "Fuller"],

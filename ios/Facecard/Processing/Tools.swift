@@ -29,7 +29,7 @@ enum Strength: Int, CaseIterable, Identifiable, Codable {
 
 enum ToolKind: String, CaseIterable, Identifiable, Codable {
     // AI (server) tools
-    case beards, hairstyles, smiles, emotions, age, gender, glasses, headshots, remover, hair
+    case beards, hairstyles, smiles, emotions, age, gender, glasses, headshots, remover, hair, eyeColors
     // On-device tools
     case retouch, makeup, hairColors, reshape, filters, adjustments, glow, backgrounds, blur, crop
 
@@ -47,6 +47,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
         case .headshots: return "Headshots"
         case .remover: return "Remover"
         case .hair: return "Hair"
+        case .eyeColors: return "Eye colors"
         case .retouch: return "Retouch"
         case .makeup: return "Makeup"
         case .hairColors: return "Hair colors"
@@ -73,6 +74,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
         case .headshots: return "person.crop.square"
         case .remover: return "eraser"
         case .hair: return "wind"
+        case .eyeColors: return "eye"
         case .retouch: return "bandage"
         case .makeup: return "paintbrush.pointed"
         case .hairColors: return "paintpalette"
@@ -89,7 +91,8 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
     /// Server effect id, nil for on-device tools.
     var aiEffect: String? {
         switch self {
-        case .beards, .hairstyles, .smiles, .emotions, .age, .gender, .glasses, .headshots, .remover, .hair, .hairColors:
+        case .beards, .hairstyles, .smiles, .emotions, .age, .gender, .glasses, .headshots, .remover, .hair, .hairColors,
+             .eyeColors:
             return rawValue
         default: return nil
         }
@@ -107,7 +110,7 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
 
     var needsFace: Bool {
         switch self {
-        case .makeup, .reshape: return true
+        case .makeup, .reshape, .eyeColors: return true
         default: return false
         }
     }
@@ -123,10 +126,10 @@ enum ToolKind: String, CaseIterable, Identifiable, Codable {
     static func tray(for gender: InterfaceGender) -> [ToolKind] {
         switch gender {
         case .female:
-            return [.retouch, .makeup, .hairstyles, .hairColors, .smiles, .age, .headshots, .glasses, .emotions,
+            return [.retouch, .makeup, .hairstyles, .hairColors, .eyeColors, .smiles, .age, .headshots, .glasses, .emotions,
                     .hair, .gender, .reshape, .remover, .filters, .adjustments, .glow, .backgrounds, .blur, .crop]
         case .male:
-            return [.retouch, .beards, .hairstyles, .hairColors, .smiles, .age, .headshots, .glasses, .emotions,
+            return [.retouch, .beards, .hairstyles, .hairColors, .eyeColors, .smiles, .age, .headshots, .glasses, .emotions,
                     .hair, .gender, .reshape, .remover, .filters, .adjustments, .glow, .backgrounds, .blur, .crop]
         }
     }
@@ -316,6 +319,9 @@ enum ToolCatalog {
         "age": ["Younger", "Older", "Senior"],
         "gender": ["Swap"],
         "glasses": ["Classic", "Round", "Aviator", "Sunglasses", "Cat-eye", "None"],
+        // Natural eye colours and popular contact-lens shades; Hazel Green matches a reference eye.
+        "eyeColors": ["Hazel Green", "Green", "Emerald", "Hazel", "Amber", "Honey", "Light Brown", "Dark Brown", "Grey",
+                      "Blue Grey", "Blue", "Ice Blue", "Sapphire", "Violet"],
         "headshots": ["Studio", "Corporate", "Outdoor", "Creative"],
         "remover": ["Photobombers", "Distractions", "Text & Logos"],
         "hair": ["Volume", "Smooth", "Fuller"],

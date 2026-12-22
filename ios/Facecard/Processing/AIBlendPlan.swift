@@ -55,7 +55,7 @@ enum AIBlendPlan {
     enum PersonRule { case inside, outside, any }
 
     static let longStyles: Set<String> = ["Long Hair", "Big Waves", "Box Braids", "Glam Blowout", "Butterfly Cut", "High Ponytail",
-                                          "Locs", "Afro", "Knotless Braids", "Fulani Braids", "Passion Twists", "Faux Locs",
+                                          "Locs", "Afro", "Knotless Braids", "Boho Braids", "Honey Boho Braids", "Fulani Braids", "Passion Twists", "Faux Locs",
                                           "Silk Press", "Twist Out", "High Top Fade", "Afro Puff"]
 
     /// The editable region for an AI effect. Every tool gets one, so nothing outside it changes.
@@ -113,6 +113,18 @@ enum AIBlendPlan {
             return Region(include: [ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.05), w * 1.2, h * 1.45)], exclude: [], feather: feather)
         case "glasses":
             return Region(include: [ellipse(CGPoint(x: eyes.x, y: eyes.y + h * 0.02), w * 1.45, h * 0.6)], exclude: [], feather: feather * 0.8)
+        case "eyeColors":
+            // Only the eyes themselves: a snug oval around each eye outline, so skin, brows and
+            // everything else stay exactly as photographed.
+            var shapes: [MaskBuilder.Shape] = []
+            for region in [FaceRegion.leftEye, .rightEye] {
+                let pts = face.points(region, in: size)
+                guard pts.count > 2 else { continue }
+                let b = GeometryMath.bounds(pts)
+                shapes.append(ellipse(CGPoint(x: b.midX, y: b.midY), max(b.width * 1.3, w * 0.12), max(b.height * 1.9, h * 0.06)))
+            }
+            guard shapes.count == 2 else { return nil }
+            return Region(include: shapes, exclude: [], feather: max(1.5, w * 0.015))
         case "age", "gender":
             return Region(include: [ellipse(CGPoint(x: r.midX, y: r.midY + h * 0.35), w * 2.8, h * 3.6)], exclude: [], feather: feather)
         case "remover":

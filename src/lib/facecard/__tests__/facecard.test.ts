@@ -167,3 +167,16 @@ describe("hairstyles", () => {
     );
   });
 });
+
+describe("eye colours", () => {
+  it("offer natural and contact-lens shades with previews, matching the AI server", async () => {
+    const fs = await import("node:fs");
+    const shades = AI_OPTIONS["eyeColors"]!;
+    expect(shades[0]).toBe("Hazel Green");
+    const server = fs.readFileSync("server/facecard-ai/index.ts", "utf8");
+    const block = server.slice(server.indexOf("eyeColors: {"), server.indexOf("hairColors: {"));
+    const onServer = [...block.matchAll(/^ {4}"([^"]+)":/gm)].map((m) => m[1]).sort();
+    expect([...shades].sort()).toEqual(onServer);
+    for (const s of shades) expect(previewURL("eyeColors", s)).not.toBeNull();
+  });
+});

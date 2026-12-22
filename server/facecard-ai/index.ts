@@ -14,6 +14,9 @@ const lifted = (shade: string) => `recolour only the existing hair ${shade} as a
 /** A natural shade sold as a box colour: copper browns, caramels, chestnuts, ash blondes and so on. */
 const dye = (shade: string) => `recolour only the existing hair ${shade} as a real, freshly done salon colour job with a quality permanent dye, like a popular store-bought box colour applied well (lighten first only if the hair is darker than the shade). ${HAIR_KEEP}`;
 
+/** Iris recolour: only the coloured part of the eye changes, with real iris texture kept. */
+const iris = (colour: string) => `change only the colour of the irises of both eyes to ${colour}. Keep the exact same eyes: same pupils and pupil size, same iris size and position, same eye whites, eyelids, eyelashes, eye shape, gaze direction and catchlights; keep a real iris texture (fine radial fibres, a slightly darker ring at the outer edge, subtle variation around the pupil) so it looks like a natural eye, not a flat coloured contact lens. Do not change anything else.`;
+
 const CATALOGUE: Record<string, Record<string, string>> = {
   beards: {
     "Hipster": "give him a well-groomed full hipster beard with a styled moustache.",
@@ -99,6 +102,23 @@ const CATALOGUE: Record<string, Record<string, string>> = {
     "Photobombers": "remove any other people in the background, filling the area naturally.",
     "Distractions": "remove small distracting objects, litter and clutter from the background.",
     "Text & Logos": "remove visible text, logos and signs from the background and clothing.",
+  },
+  // Natural eye colours and popular contact-lens shades.
+  eyeColors: {
+    "Hazel Green": iris("a soft hazel green: a muted sage-to-olive green with a grey-green outer iris, a darker grey-green outer ring and a faint warm golden ring around the pupil"),
+    "Green": iris("a clear, natural green"),
+    "Emerald": iris("a rich, deep emerald green"),
+    "Hazel": iris("hazel: golden light brown around the pupil fading to green towards the edge"),
+    "Amber": iris("amber: an even, warm golden-amber like honey-gold"),
+    "Honey": iris("honey brown: a light, warm golden brown"),
+    "Light Brown": iris("a light, warm medium brown"),
+    "Dark Brown": iris("a deep dark brown, almost black-brown"),
+    "Grey": iris("a soft, cool grey with silvery flecks"),
+    "Blue Grey": iris("blue-grey: a steel blue mixed with grey"),
+    "Blue": iris("a natural medium blue"),
+    "Ice Blue": iris("a very pale, icy light blue"),
+    "Sapphire": iris("a deep, rich sapphire blue"),
+    "Violet": iris("a soft violet-blue, like rare violet eyes"),
   },
   // Shades: bright and pale ones as a bleach-and-dye job, natural ones as a store-style box colour.
   hairColors: {
