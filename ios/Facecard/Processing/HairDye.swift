@@ -149,6 +149,7 @@ enum HairDye {
         case "Lime Green": return RGB(162 / 255, 182 / 255, 70 / 255)
         case "Blonde": return RGB(187 / 255, 160 / 255, 115 / 255)
         case "Platinum": return RGB(200 / 255, 185 / 255, 175 / 255)
+        case "Copper Brown": return RGB(92 / 255, 52 / 255, 32 / 255)
         default: return nil
         }
     }

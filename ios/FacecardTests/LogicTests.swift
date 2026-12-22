@@ -171,6 +171,18 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(EditsSummary.countText(1), "1 edited photo")
     }
 
+    /// Hair colours include store-style box shades; Copper Brown is tuned to a real copper-brown dye job.
+    func testHairColorsOfferStoreStyleShades() throws {
+        let shades = try XCTUnwrap(ToolCatalog.aiOptions["hairColors"])
+        for s in ["Copper Brown", "Caramel", "Chestnut", "Ash Blonde", "Strawberry Blonde", "Burgundy", "Rose Gold"] {
+            XCTAssertTrue(shades.contains(s), s)
+        }
+        XCTAssertEqual(Set(shades).count, shades.count)
+        let copper = try XCTUnwrap(HairDye.referenceTarget(for: "Copper Brown"))
+        XCTAssertGreaterThan(copper.r, copper.g)
+        XCTAssertGreaterThan(copper.g, copper.b)
+    }
+
     func testEditsLayoutGrowsWithTheNumberOfEdits() {
         let many = (0..<8).map { _ in let p = EditProject(); p.record(tool: "Filters"); return p }
         let s = EditsSummary(many)

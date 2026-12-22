@@ -319,9 +319,12 @@ enum ToolCatalog {
         "headshots": ["Studio", "Corporate", "Outdoor", "Creative"],
         "remover": ["Photobombers", "Distractions", "Text & Logos"],
         "hair": ["Volume", "Smooth", "Fuller"],
-        // One AI edit per shade; AIComposite keeps the haircut, face and background.
-        "hairColors": ["Lime Green", "Blonde", "Platinum", "Honey Blonde", "Mint", "Pink", "Purple", "Blue", "Red",
-                       "Auburn", "Brown", "Black", "Silver"],
+        // One AI edit per shade; AIComposite keeps the haircut, face and background. Natural shades
+        // are named like store-bought box colours (Copper Brown, Caramel, Ash Blonde...).
+        "hairColors": ["Lime Green", "Copper Brown", "Blonde", "Platinum", "Honey Blonde", "Caramel", "Golden Brown",
+                       "Strawberry Blonde", "Ash Blonde", "Cinnamon", "Copper", "Auburn", "Chestnut", "Mahogany",
+                       "Burgundy", "Dark Chocolate", "Brown", "Black", "Rose Gold", "Red", "Pink", "Purple", "Blue",
+                       "Mint", "Silver"],
     ]
 
     /// Hairstyles listed first for the masculine tool set.

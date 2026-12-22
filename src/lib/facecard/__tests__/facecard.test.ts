@@ -131,3 +131,25 @@ describe("showcase", async () => {
     expect(nextSlide(0)).toBe(1);
   });
 });
+
+describe("hair colours", async () => {
+  const fs = await import("node:fs");
+  it("offer store-style shades, each with a preview, all known to the AI server", () => {
+    const shades = AI_OPTIONS["hairColors"]!;
+    for (const s of [
+      "Copper Brown",
+      "Caramel",
+      "Chestnut",
+      "Ash Blonde",
+      "Strawberry Blonde",
+      "Burgundy",
+    ])
+      expect(shades).toContain(s);
+    expect(new Set(shades).size).toBe(shades.length);
+    const server = fs.readFileSync("server/facecard-ai/index.ts", "utf8");
+    const block = server.slice(server.indexOf("hairColors: {"), server.indexOf("hair: {"));
+    const onServer = [...block.matchAll(/^ {4}"([^"]+)":/gm)].map((m) => m[1]).sort();
+    expect([...shades].sort()).toEqual(onServer);
+    for (const s of shades) expect(previewURL("hairColors", s)).not.toBeNull();
+  });
+});

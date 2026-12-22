@@ -8,6 +8,12 @@ const IDENTITY =
   "expression (unless asked), pose, camera angle, framing, clothing, lighting and background must stay the same. " +
   "Result must be a natural, photorealistic photo with no added text, borders or watermarks. Only change the following: ";
 
+const HAIR_KEEP = "This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.";
+/** A bright or pale shade, which needs the hair lifted first. */
+const lifted = (shade: string) => `recolour only the existing hair ${shade} as a real, freshly done salon bleach-and-dye job. ${HAIR_KEEP}`;
+/** A natural shade sold as a box colour: copper browns, caramels, chestnuts, ash blondes and so on. */
+const dye = (shade: string) => `recolour only the existing hair ${shade} as a real, freshly done salon colour job with a quality permanent dye, like a popular store-bought box colour applied well (lighten first only if the hair is darker than the shade). ${HAIR_KEEP}`;
+
 const CATALOGUE: Record<string, Record<string, string>> = {
   beards: {
     "Hipster": "give him a well-groomed full hipster beard with a styled moustache.",
@@ -92,21 +98,35 @@ const CATALOGUE: Record<string, Record<string, string>> = {
     "Distractions": "remove small distracting objects, litter and clutter from the background.",
     "Text & Logos": "remove visible text, logos and signs from the background and clothing.",
   },
+  // Shades: bright and pale ones as a bleach-and-dye job, natural ones as a store-style box colour.
   hairColors: {
-    "Black": "recolour only the existing hair jet black as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Brown": "recolour only the existing hair rich medium brown as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Auburn": "recolour only the existing hair auburn (copper-red brown) as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Honey Blonde": "recolour only the existing hair warm honey blonde as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Blonde": "recolour only the existing hair a warm, buttery light golden blonde from a full bleach as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Platinum": "recolour only the existing hair a creamy platinum blonde (very pale, slightly warm ivory) as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Red": "recolour only the existing hair vivid red as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Pink": "recolour only the existing hair pastel-to-bright pink as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Purple": "recolour only the existing hair vivid purple as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Blue": "recolour only the existing hair vivid blue as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Lime Green": "recolour only the existing hair a soft, matte lime green (a yellow-green like a Granny Smith apple or fresh moss, not neon) as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Mint": "recolour only the existing hair mint green as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
-    "Silver": "recolour only the existing hair silver grey as a real, freshly done salon bleach-and-dye job. This is a colour change only: the haircut, hair length, hair outline, hairline, sideburns and curl or coil pattern must stay exactly as they are, pixel for pixel in shape; every strand and coil keeps its own shape and is visibly coloured, with natural light and shadow between coils, slightly deeper colour at the roots and where the hair fades at the sides, and scalp showing through faded areas as it does now. Do not change the eyebrows, beard, moustache, skin, face, clothes or background.",
+    "Black": lifted("jet black"),
+    "Brown": lifted("rich medium brown"),
+    "Auburn": lifted("auburn (copper-red brown)"),
+    "Honey Blonde": lifted("warm honey blonde"),
+    "Blonde": lifted("a warm, buttery light golden blonde from a full bleach"),
+    "Platinum": lifted("a creamy platinum blonde (very pale, slightly warm ivory)"),
+    "Red": lifted("vivid red"),
+    "Pink": lifted("pastel-to-bright pink"),
+    "Purple": lifted("vivid purple"),
+    "Blue": lifted("vivid blue"),
+    "Lime Green": lifted("a soft, matte lime green (a yellow-green like a Granny Smith apple or fresh moss, not neon)"),
+    "Mint": lifted("mint green"),
+    "Copper Brown": dye("a warm copper brown: a rich cinnamon-copper light brown, deeper brown in the shadows and glowing copper-auburn where light catches the strands"),
+    "Cinnamon": dye("cinnamon, a warm medium reddish-brown with soft spice-red tones"),
+    "Copper": dye("bright natural copper, a vivid orange-copper like a natural redhead"),
+    "Golden Brown": dye("golden brown, a warm light brown with golden reflects"),
+    "Caramel": dye("caramel, a warm light golden brown between brown and dark blonde"),
+    "Chestnut": dye("chestnut brown, a rich medium brown with a subtle warm red undertone"),
+    "Mahogany": dye("mahogany, a deep red-violet brown"),
+    "Burgundy": dye("burgundy, a deep wine red with a violet undertone"),
+    "Dark Chocolate": dye("dark chocolate brown, a deep neutral dark brown, almost black in the shadows"),
+    "Strawberry Blonde": dye("strawberry blonde, a light golden blonde with a soft peachy-copper tint"),
+    "Ash Blonde": dye("ash blonde, a cool, smoky medium blonde with no yellow or orange"),
+    "Rose Gold": dye("rose gold, a soft pinkish-peach blonde"),
+    "Silver": lifted("silver grey"),
   },
+
   hair: {
     "Volume": "give the hair more volume and body, same style and colour.",
     "Smooth": "make the hair smooth, sleek and frizz-free, same style and colour.",
