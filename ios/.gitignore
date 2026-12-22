@@ -1,0 +1,5 @@
+Facecard.xcodeproj/
+build/
+out/
+*.log
+xcuserdata/

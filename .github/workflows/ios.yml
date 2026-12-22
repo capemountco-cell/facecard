@@ -1,0 +1,118 @@
+name: iOS build
+
+on:
+  push:
+    branches: ["**"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep Xcode || true
+          XC=$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      # Every run gets its own version: 1.1.<run number> (build <run number>).
+      # The run number goes up by one for each run of this workflow, so no two
+      # IPAs share a version.
+      - name: Set version
+        id: ver
+        run: |
+          BUILD=${{ github.run_number }}
+          VERSION="1.1.$BUILD"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION ($BUILD)"
+
+      - name: Pick simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          c.sort(key=lambda t:t[0])
+          print(c[-1][1]['udid'])")
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          echo "Using simulator $UDID"
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          mkdir -p "$PWD/screenshots"
+          TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots" \
+          xcodebuild test -project Facecard.xcodeproj -scheme Facecard \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO | tee test.log | grep -E "Test Case|error:|warning: unre|DIAG|HAIR|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+
+      - name: Build unsigned Release
+        run: |
+          set -o pipefail
+          xcodebuild build -project Facecard.xcodeproj -scheme Facecard \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION=${{ steps.ver.outputs.version }} \
+            CURRENT_PROJECT_VERSION=${{ steps.ver.outputs.build }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tail -30
+
+      - name: Package IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Facecard.app
+          test -d "$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          PL="$APP/Info.plist"
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$PL")
+          B=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$PL")
+          echo "Packaged version $V ($B)"
+          test "$V" = "${{ steps.ver.outputs.version }}"
+          test "$B" = "${{ steps.ver.outputs.build }}"
+          cd out && zip -qry "Facecard-$V.ipa" Payload && ls -la "Facecard-$V.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Facecard-${{ steps.ver.outputs.version }}-ipa
+          path: ios/out/Facecard-${{ steps.ver.outputs.version }}.ipa
+          if-no-files-found: error
+
+      # Editor screenshots from the simulator, to check fixes by eye.
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ios/screenshots
+          if-no-files-found: ignore
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: ios/test.log
+          if-no-files-found: ignore

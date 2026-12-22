@@ -1,0 +1,26 @@
+name: Web build
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths-ignore: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bunx tsc --noEmit -p .
+      - run: bun run test
+      - run: bun run build
