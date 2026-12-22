@@ -1,12 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { Camera, ImagePlus } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import { useState } from "react";
 import { files } from "@/lib/facecard/edits";
 import { useFileURL, useProjects } from "@/lib/facecard/projects";
 import type { EditProject } from "@/lib/facecard/edits";
 import { BottomBar, usePicker } from "./Shell";
+import { Showcase } from "./Showcase";
 
-/** Photos tab: pick or take a photo, and reopen photos you've opened before. */
+/**
+ * Photos tab. A browser can't browse the camera roll, so the screen shows real before/after
+ * examples to swipe through and one button to choose a photo. Photos opened before sit in a
+ * strip above the button. Everything fits on one screen.
+ */
 export function PhotosScreen() {
   const picker = usePicker();
   const projects = useProjects();
@@ -14,12 +19,14 @@ export function PhotosScreen() {
 
   return (
     <div
-      className="facecard flex min-h-dvh flex-col"
+      className="facecard flex h-dvh flex-col overflow-hidden"
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
@@ -28,71 +35,42 @@ export function PhotosScreen() {
       }}
     >
       <main
-        className="mx-auto w-full max-w-xl flex-1 pb-6"
+        className="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col pb-3"
         style={{ paddingTop: "max(16px, env(safe-area-inset-top))" }}
       >
-        <header className="flex h-11 items-center px-5">
+        <header className="flex h-11 shrink-0 items-center px-5">
           <h1 className="text-[30px] font-bold tracking-[-0.5px]">Photos</h1>
         </header>
-        <p className="px-5 pt-0.5 text-[15px] text-[#6C6C70]">
-          Pick a photo with a face to start editing.
+        <p className="shrink-0 px-5 pb-4 pt-0.5 text-[15px] text-[#6C6C70]">
+          Swipe to see what Facecard can do, then try it on your photo.
         </p>
 
-        <section
-          className={`mx-5 mt-4 rounded-2xl border-2 border-dashed bg-white p-5 transition ${
-            dragging ? "border-[#3378F5] bg-[#EEF4FF]" : "border-transparent"
-          }`}
-          aria-label="Add a photo"
-        >
-          <div className="flex items-center gap-3">
-            <span
-              className="flex size-11 items-center justify-center rounded-xl bg-[#EEF0FF]"
-              aria-hidden
-            >
-              <ImagePlus className="size-[22px] text-[#5B4BEB]" strokeWidth={1.8} />
-            </span>
-            <div>
-              <p className="text-[17px] font-semibold">Edit a photo</p>
-              <p className="text-[13px] text-[#6C6C70]">
-                Choose one, take a selfie, or drop a file here.
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 flex gap-2">
-            <button
-              onClick={picker.choose}
-              className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-black px-3 text-[15px] font-semibold text-white active:opacity-80"
-            >
-              <ImagePlus className="size-[18px]" aria-hidden /> Choose photo
-            </button>
-            <button
-              onClick={picker.takePhoto}
-              className="flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-black/[0.08] bg-[#F2F2F7] px-3 text-[15px] font-semibold active:opacity-80"
-            >
-              <Camera className="size-[18px]" aria-hidden /> Take selfie
-            </button>
-          </div>
-        </section>
+        <Showcase />
 
-        <h2 className="px-5 pt-6 text-[20px] font-bold">Recently opened</h2>
-        {projects === null ? (
-          <div className="mt-3 grid grid-cols-3 gap-0.5 px-0.5 sm:grid-cols-4">
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="fc-skeleton aspect-square" />
-            ))}
-          </div>
-        ) : projects.length === 0 ? (
-          <p className="px-5 pt-2 text-[15px] text-[#6C6C70]">
-            Photos you open show up here, so you can pick up where you left off. Everything stays in
-            this browser.
-          </p>
-        ) : (
-          <div className="mt-3 grid grid-cols-3 gap-0.5 px-0.5 sm:grid-cols-4">
-            {projects.map((p) => (
-              <RecentCell key={p.id} project={p} />
-            ))}
-          </div>
+        {projects && projects.length > 0 && (
+          <section className="shrink-0 pt-3" aria-label="Recently opened">
+            <h2 className="px-5 text-[13px] font-semibold uppercase tracking-[0.4px] text-[#6C6C70]">
+              Recently opened
+            </h2>
+            <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-5">
+              {projects.map((p) => (
+                <RecentCell key={p.id} project={p} />
+              ))}
+            </div>
+          </section>
         )}
+
+        <div className="shrink-0 px-5 pt-4">
+          <button
+            onClick={picker.choose}
+            className={`flex min-h-[54px] w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold text-white transition active:scale-[0.98] active:opacity-90 ${
+              dragging ? "bg-[#3378F5]" : "bg-black"
+            }`}
+          >
+            <ImagePlus className="size-5" aria-hidden />
+            {dragging ? "Drop to edit" : "Choose a photo"}
+          </button>
+        </div>
       </main>
       <BottomBar tab="photos" />
     </div>
@@ -105,7 +83,7 @@ function RecentCell({ project }: { project: EditProject }) {
     <Link
       to="/edit/$id"
       params={{ id: project.id }}
-      className="relative block aspect-square overflow-hidden bg-[#E5E5EA]"
+      className="relative block size-14 shrink-0 overflow-hidden rounded-xl bg-[#E5E5EA]"
       aria-label={`Open photo from ${new Date(project.createdAt).toLocaleDateString()}`}
     >
       {url && <img src={url} alt="" className="size-full object-cover" />}
