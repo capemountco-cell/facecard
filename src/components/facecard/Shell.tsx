@@ -1,6 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Camera, Images, Loader2 } from "lucide-react";
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createProject } from "@/lib/facecard/projects";
 
 interface PickerAPI {
@@ -111,12 +119,29 @@ export const circleBtn =
   "flex size-[52px] shrink-0 items-center justify-center rounded-full border border-black/[0.08] bg-white shadow-[0_1px_4px_rgba(0,0,0,0.06)] active:scale-95 transition";
 
 /** Camera · Photos | Edits · Gallery, like the iOS app. */
-export function BottomBar({ tab }: { tab: "photos" | "edits" }) {
+type Tab = "photos" | "edits";
+/** The tab shown before the last switch, so the new page's pill can slide over from it. */
+let lastTab: Tab | null = null;
+
+/** Camera · Photos | Edits · Gallery, like the iOS app. */
+export function BottomBar({ tab }: { tab: Tab }) {
   const picker = usePicker();
-  const seg = (active: boolean) =>
-    `flex min-h-11 flex-1 items-center justify-center rounded-full text-[16px] font-semibold text-black ${
-      active ? "bg-[#F2F2F7]" : ""
+  // Start where the previous page left the pill, then slide to this tab.
+  const [pill, setPill] = useState<Tab>(() => lastTab ?? tab);
+  useEffect(() => {
+    lastTab = tab;
+    if (pill === tab) return;
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setPill(tab)));
+    return () => cancelAnimationFrame(id);
+  }, [tab, pill]);
+
+  const seg = (t: Tab) =>
+    `relative z-10 flex min-h-11 flex-1 items-center justify-center rounded-full text-[16px] font-semibold transition-[color,transform] duration-300 active:scale-[0.96] motion-reduce:transition-none ${
+      pill === t ? "text-black" : "text-[#6C6C70]"
     }`;
+  const tapFeedback = () => {
+    if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate?.(8);
+  };
   return (
     <nav
       className="sticky bottom-0 z-20 mx-auto flex w-full max-w-xl items-center gap-3 bg-[#F2F2F7] px-4 pt-2.5"
@@ -126,18 +151,25 @@ export function BottomBar({ tab }: { tab: "photos" | "edits" }) {
       <button className={circleBtn} onClick={picker.takePhoto} aria-label="Take photo">
         <Camera className="size-[22px]" strokeWidth={1.8} aria-hidden />
       </button>
-      <div className="flex flex-1 rounded-full border border-black/[0.08] bg-white p-1 shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
+      <div className="relative flex flex-1 rounded-full border border-black/[0.08] bg-white p-1 shadow-[0_1px_4px_rgba(0,0,0,0.06)]">
+        <span
+          aria-hidden
+          className="absolute bottom-1 left-1 top-1 w-[calc(50%-4px)] rounded-full bg-[#F2F2F7] shadow-[inset_0_0_0_0.5px_rgba(0,0,0,0.04)] transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+          style={{ transform: pill === "edits" ? "translateX(100%)" : "translateX(0)" }}
+        />
         <Link
           to="/"
-          className={seg(tab === "photos")}
+          className={seg("photos")}
           aria-current={tab === "photos" ? "page" : undefined}
+          onClick={tab === "photos" ? undefined : tapFeedback}
         >
           Photos
         </Link>
         <Link
           to="/edits"
-          className={seg(tab === "edits")}
+          className={seg("edits")}
           aria-current={tab === "edits" ? "page" : undefined}
+          onClick={tab === "edits" ? undefined : tapFeedback}
         >
           Edits
         </Link>

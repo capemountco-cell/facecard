@@ -25,15 +25,20 @@ struct HomeView: View {
     @State private var selectingEdits = false
     /// Edits picked with "Edit again" that open one after another.
     @State private var editQueue: [EditProject] = []
+    @Namespace private var tabPill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 0) {
             if tab == .photos { header }
             Group {
                 switch tab {
-                case .photos: PhotosTab(library: library, showAlbums: $showAlbums, open: openAsset)
+                case .photos:
+                    PhotosTab(library: library, showAlbums: $showAlbums, open: openAsset)
+                        .transition(.opacity)
                 case .edits:
                     EditsTab(open: openProject, openMany: openQueue, showSettings: { showSettings = true }, selecting: $selectingEdits)
+                        .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -80,17 +85,28 @@ struct HomeView: View {
                 .accessibilityLabel("Take photo")
             HStack(spacing: 0) {
                 ForEach(HomeTab.allCases, id: \.self) { t in
-                    Button { withAnimation(.snappy) { tab = t } } label: {
+                    Button {
+                        guard tab != t else { return }
+                        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.82)) { tab = t }
+                    } label: {
                         Text(t.rawValue)
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.black)
+                            .foregroundStyle(tab == t ? Color.black : Theme.secondaryText)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Capsule().fill(tab == t ? Theme.background : .clear))
+                            .background {
+                                // One pill that slides between the two segments.
+                                if tab == t {
+                                    Capsule().fill(Theme.background)
+                                        .matchedGeometryEffect(id: "tabPill", in: tabPill)
+                                }
+                            }
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityAddTraits(tab == t ? .isSelected : [])
                 }
             }
+            .sensoryFeedback(.selection, trigger: tab)
             .padding(4)
             .background(Capsule().fill(.white))
             .overlay(Capsule().stroke(Theme.hairline, lineWidth: 0.5))

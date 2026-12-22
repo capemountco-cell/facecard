@@ -65,3 +65,12 @@ struct Toast: View {
             .background(Capsule().fill(.black.opacity(0.8)))
     }
 }
+
+/// Shrinks a control slightly while it's pressed, springing back on release.
+struct PressScaleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
