@@ -117,16 +117,16 @@ describe("image maths", () => {
 describe("showcase", async () => {
   const { SHOWCASE, nextSlide, showcaseCaption } = await import("../showcase");
   const fs = await import("node:fs");
-  it("has a real before and after image for each slide, one per kind of edit", () => {
+  it("has a real before and after image for each slide, each a different look", () => {
     expect(SHOWCASE.length).toBeGreaterThanOrEqual(4);
-    expect(new Set(SHOWCASE.map((s) => s.tool)).size).toBe(SHOWCASE.length);
+    expect(new Set(SHOWCASE.map((s) => `${s.tool}/${s.option}`)).size).toBe(SHOWCASE.length);
     for (const s of SHOWCASE) {
       for (const path of [s.before, s.after]) expect(fs.existsSync(`public${path}`)).toBe(true);
       expect(s.before).not.toBe(s.after);
     }
   });
   it("captions use the tool's title and wrap round", () => {
-    expect(showcaseCaption(SHOWCASE[0]!)).toEqual({ title: "Hair colors", option: "Platinum" });
+    expect(showcaseCaption(SHOWCASE[0]!)).toEqual({ title: "Beards", option: "Full Beard" });
     expect(nextSlide(SHOWCASE.length - 1)).toBe(0);
     expect(nextSlide(0)).toBe(1);
   });

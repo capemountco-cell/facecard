@@ -1,6 +1,9 @@
 import { TOOLS, type ToolId } from "./catalog";
 
-/** A real before/after made with the Facecard AI server, shown on the Photos screen. */
+/**
+ * A real before/after made with the Facecard AI server, shown on the Photos screen. The
+ * "before" portraits are AI-generated, fictional people (no real person's likeness).
+ */
 export interface ShowcaseSlide {
   tool: ToolId;
   option: string;
@@ -9,12 +12,12 @@ export interface ShowcaseSlide {
 }
 
 export const SHOWCASE: ShowcaseSlide[] = [
-  { tool: "hairColors", option: "Platinum", before: "before-f", after: "platinum" },
-  { tool: "hairstyles", option: "Box Braids", before: "before-bf", after: "braids" },
-  { tool: "age", option: "Older", before: "before-m", after: "older" },
-  { tool: "glasses", option: "Sunglasses", before: "before-bm", after: "sunglasses" },
-  { tool: "smiles", option: "Big Smile", before: "before-m", after: "smile" },
-  { tool: "headshots", option: "Corporate", before: "before-f", after: "headshot" },
+  { tool: "beards", option: "Full Beard", before: "before-curly", after: "fullbeard" },
+  { tool: "hairColors", option: "Lime Green", before: "before-buzz", after: "lime" },
+  { tool: "hairColors", option: "Red", before: "before-gown", after: "red" },
+  { tool: "hairstyles", option: "Silk Press", before: "before-street", after: "silkpress" },
+  { tool: "hairColors", option: "Platinum", before: "before-buzz", after: "platinum" },
+  { tool: "smiles", option: "Big Smile", before: "before-street", after: "smile" },
 ].map((s) => ({
   ...s,
   tool: s.tool as ToolId,
