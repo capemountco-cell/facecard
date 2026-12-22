@@ -12,7 +12,7 @@ export interface ShowcaseSlide {
 }
 
 export const SHOWCASE: ShowcaseSlide[] = [
-  { tool: "beards", option: "Full Beard", before: "before-curly", after: "fullbeard" },
+  { tool: "beards", option: "Short Beard", before: "before-curly", after: "shortbeard" },
   { tool: "hairColors", option: "Lime Green", before: "before-buzz", after: "lime" },
   { tool: "hairColors", option: "Red", before: "before-gown", after: "red" },
   { tool: "hairstyles", option: "Silk Press", before: "before-street", after: "silkpress" },

@@ -126,7 +126,7 @@ describe("showcase", async () => {
     }
   });
   it("captions use the tool's title and wrap round", () => {
-    expect(showcaseCaption(SHOWCASE[0]!)).toEqual({ title: "Beards", option: "Full Beard" });
+    expect(showcaseCaption(SHOWCASE[0]!)).toEqual({ title: "Beards", option: "Short Beard" });
     expect(nextSlide(SHOWCASE.length - 1)).toBe(0);
     expect(nextSlide(0)).toBe(1);
   });
