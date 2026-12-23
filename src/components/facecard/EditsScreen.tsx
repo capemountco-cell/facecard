@@ -22,6 +22,7 @@ import {
 import { canShareFiles, download, share, useFileURL, useProjects } from "@/lib/facecard/projects";
 import { store } from "@/lib/facecard/store";
 import { BottomBar, Toast, useToast } from "./Shell";
+import { StackTipCard, StackTipSheet } from "./StackTip";
 
 const pill =
   "flex min-h-11 items-center rounded-full border border-black/[0.08] bg-white px-4 text-[15px] font-semibold active:opacity-70";
@@ -37,6 +38,7 @@ export function EditsScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
+  const [stackTip, setStackTip] = useState(false);
 
   const s = useMemo(() => new EditsSummary(projects ?? []), [projects]);
   const visible = s.showsFilters ? s.items(filter) : s.edits;
@@ -256,12 +258,18 @@ export function EditsScreen() {
             </button>
             {tipsOpen && (
               <ul className="space-y-2 pb-3.5 pl-[58px] pr-4">
-                {TIPS.map((t) => (
-                  <li key={t.id}>
-                    <p className="text-[15px] font-semibold">{t.title}</p>
-                    <p className="text-[14px] text-[#6C6C70]">{t.summary}</p>
-                  </li>
-                ))}
+                {TIPS.map((t) =>
+                  t.id === "stack" ? (
+                    <li key={t.id} className="-ml-12 -mr-1.5 py-1">
+                      <StackTipCard onOpen={() => setStackTip(true)} />
+                    </li>
+                  ) : (
+                    <li key={t.id}>
+                      <p className="text-[15px] font-semibold">{t.title}</p>
+                      <p className="text-[14px] text-[#6C6C70]">{t.summary}</p>
+                    </li>
+                  ),
+                )}
               </ul>
             )}
           </div>
@@ -304,6 +312,8 @@ export function EditsScreen() {
       ) : (
         <BottomBar tab="edits" />
       )}
+
+      <StackTipSheet open={stackTip} onClose={() => setStackTip(false)} />
 
       {confirmDelete && (
         <div

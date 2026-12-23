@@ -100,11 +100,13 @@ struct EditsTab: View {
         } message: { Text("Copies already saved to your Photos library are kept.") }
         .sheet(isPresented: $showShare) { ActivityView(items: shareURLs).ignoresSafeArea() }
         .sheet(item: $tip) { t in
+            if t.id == "stack" { StackTipSheet() } else {
             NavigationStack {
                 ScrollView { Text(t.body).font(.system(size: 17)).padding(20).frame(maxWidth: .infinity, alignment: .leading) }
                     .navigationTitle(t.title).navigationBarTitleDisplayMode(.inline)
             }
             .presentationDetents([.medium])
+            }
         }
         .alert("Couldn't finish", isPresented: .constant(errorText != nil), actions: { Button("OK") { errorText = nil } }, message: { Text(errorText ?? "") })
     }
@@ -248,6 +250,12 @@ struct EditsTab: View {
             .accessibilityHint(tipsOpen ? "Hides the tips" : "Shows the tips")
             if tipsOpen {
                 ForEach(Tip.all) { t in
+                    if t.id == "stack" {
+                        Button { tip = t } label: { StackTipCard() }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .accessibilityHint("Shows how stacking works")
+                    } else {
                     Button { tip = t } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(t.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.black)
@@ -258,6 +266,7 @@ struct EditsTab: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    }
                 }
                 .padding(.bottom, 4)
             }
@@ -414,4 +423,168 @@ struct Tip: Identifiable {
             symbol: "square.stack.3d.up",
             body: "Every time you tap Apply, the edit is added to your photo. Open another tool to keep editing. Undo and redo at the top of the editor step through your changes, and your project is saved automatically to the Edits tab."),
     ]
+}
+
+// MARK: Stacking tip, shown with the buttons people actually tap
+
+private let stackTint = Color(red: 0.94, green: 0.96, blue: 1.0)
+private let stackLine = Color(red: 0.84, green: 0.89, blue: 0.99)
+
+/// The tips-list card: Apply → another tool → undo/redo, drawn as the real buttons.
+struct StackTipCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Stack Multiple Edits").font(.system(size: 15, weight: .semibold)).foregroundStyle(.black)
+                Spacer()
+                Text("See how ›").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.accent)
+            }
+            HStack(alignment: .top, spacing: 4) {
+                step("1. Tap Apply") { ApplyPill(height: 32) }
+                arrow
+                step("2. Open another tool") { ToolSquare(symbol: "paintpalette", size: 32, fill: .white) }
+                arrow
+                step("3. Undo or redo, top bar") {
+                    HStack(spacing: 4) {
+                        RoundIcon(symbol: "arrow.uturn.backward", size: 32, fill: .white)
+                        RoundIcon(symbol: "arrow.uturn.forward", size: 32, fill: .white)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 12)
+        .background(RoundedRectangle(cornerRadius: 14).fill(stackTint))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(stackLine))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Stack Multiple Edits. 1, tap Apply. 2, open another tool. 3, undo or redo from the top bar.")
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold))
+            .foregroundStyle(Color(red: 0.54, green: 0.66, blue: 0.91)).padding(.top, 10)
+    }
+
+    private func step<V: View>(_ label: String, @ViewBuilder visual: () -> V) -> some View {
+        VStack(spacing: 6) {
+            visual().frame(height: 32)
+            Text(label).font(.system(size: 12)).foregroundStyle(Color(red: 0.29, green: 0.29, blue: 0.31))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// The opened tip: a stack of applied edits, then three steps beside their buttons.
+struct StackTipSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    layers
+                    Text("Edits pile up instead of replacing each other. Each Apply adds one more layer to your photo.")
+                        .font(.system(size: 15)).foregroundStyle(Color(red: 0.23, green: 0.23, blue: 0.25))
+                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(spacing: 14) {
+                        row(1, "Tap Apply", " to keep a look.") { ApplyPill(height: 36) }
+                        row(2, "Open another tool", " from the tray. It starts from your edited photo.") {
+                            HStack(spacing: 6) { ToolSquare(symbol: "paintpalette", size: 36, fill: Theme.background); ToolSquare(symbol: "eye", size: 36, fill: Theme.background) }
+                        }
+                        row(3, "Undo or redo", " at the top of the editor, one step at a time.") {
+                            HStack(spacing: 6) {
+                                RoundIcon(symbol: "arrow.uturn.backward", size: 36, fill: Theme.background)
+                                RoundIcon(symbol: "arrow.uturn.forward", size: 36, fill: Theme.background)
+                            }
+                        }
+                    }
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(red: 0.12, green: 0.48, blue: 0.23))
+                        Text("Saved automatically to the Edits tab.").font(.system(size: 14)).foregroundStyle(Color(red: 0.11, green: 0.35, blue: 0.18))
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.93, green: 0.97, blue: 0.94)))
+                    .accessibilityElement(children: .combine)
+                }
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 24)
+            }
+            .navigationTitle("Stack Multiple Edits").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
+        }
+        .presentationDetents([.large])
+    }
+
+    private var layers: some View {
+        HStack(spacing: 18) {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.86, green: 0.90, blue: 0.98)).frame(width: 88, height: 110).offset(x: 16, y: 0)
+                RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.74, green: 0.82, blue: 0.97)).frame(width: 88, height: 110).offset(x: 8, y: 10)
+                RoundedRectangle(cornerRadius: 12).fill(Theme.accent).frame(width: 88, height: 110)
+                    .overlay(Image(systemName: "person").font(.system(size: 34, weight: .light)).foregroundStyle(.white))
+                    .offset(x: 0, y: 20)
+            }
+            .frame(width: 104, height: 130, alignment: .topLeading)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("YOUR PHOTO SO FAR").font(.system(size: 12, weight: .semibold)).tracking(0.4).foregroundStyle(Theme.secondaryText)
+                chip("1 · Retouch", on: false)
+                chip("2 · Hair colors", on: false)
+                chip("3 · Eye colors", on: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.background))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func chip(_ text: String, on: Bool) -> some View {
+        Text(text).font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(on ? .white : .black)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(on ? Theme.accent : .white))
+    }
+
+    private func row<V: View>(_ n: Int, _ bold: String, _ rest: String, @ViewBuilder visual: () -> V) -> some View {
+        HStack(spacing: 14) {
+            Text("\(n)").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 28, height: 28).background(Circle().fill(.black))
+            (Text(bold).fontWeight(.semibold) + Text(rest))
+                .font(.system(size: 15)).foregroundStyle(.black)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            visual().accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ApplyPill: View {
+    let height: CGFloat
+    var body: some View {
+        Text("Apply").font(.system(size: height > 34 ? 14 : 13, weight: .semibold)).foregroundStyle(.white)
+            .padding(.horizontal, height > 34 ? 16 : 14).frame(height: height)
+            .background(Capsule().fill(Theme.accent))
+    }
+}
+
+private struct ToolSquare: View {
+    let symbol: String, size: CGFloat, fill: Color
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.48)).foregroundStyle(.black)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: 10).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(fill == .white ? stackLine : .clear))
+    }
+}
+
+private struct RoundIcon: View {
+    let symbol: String, size: CGFloat, fill: Color
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.black)
+            .frame(width: size, height: size)
+            .background(Circle().fill(fill))
+            .overlay(Circle().strokeBorder(fill == .white ? stackLine : .clear))
+    }
 }
