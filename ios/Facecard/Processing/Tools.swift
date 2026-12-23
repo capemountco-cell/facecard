@@ -327,7 +327,7 @@ enum ToolCatalog {
         "hair": ["Volume", "Smooth", "Fuller"],
         // One AI edit per shade; AIComposite keeps the haircut, face and background. Natural shades
         // are named like store-bought box colours (Copper Brown, Caramel, Ash Blonde...).
-        "hairColors": ["Lime Green", "Copper Brown", "Blonde", "Platinum", "Honey Blonde", "Caramel", "Golden Brown",
+        "hairColors": ["Lime Green", "Copper Brown", "Blonde", "Platinum", "Sandy Blonde Curls", "Honey Blonde", "Caramel", "Golden Brown",
                        "Strawberry Blonde", "Ash Blonde", "Cinnamon", "Copper", "Auburn", "Chestnut", "Mahogany",
                        "Burgundy", "Dark Chocolate", "Sun-Kissed Brunette",
                        "Brown", "Black", "Rose Gold", "Red", "Pink", "Purple", "Blue",

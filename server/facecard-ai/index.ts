@@ -17,6 +17,9 @@ const dye = (shade: string) => `recolour only the existing hair ${shade} as a re
 /** Iris recolour: only the coloured part of the eye changes, with real iris texture kept. */
 const iris = (colour: string) => `change only the colour of the irises of both eyes to ${colour}. Keep the exact same eyes: same pupils and pupil size, same iris size and position, same eye whites, eyelids, eyelashes, eye shape, gaze direction and catchlights; keep a real iris texture (fine radial fibres, a slightly darker ring at the outer edge, subtle variation around the pupil) so it looks like a natural eye, not a flat coloured contact lens. Do not change anything else.`;
 
+/** Options whose detail needs the image model's high quality (slower, costs more). */
+const HIGH_QUALITY = new Set(["Sandy Blonde Curls"]);
+
 const CATALOGUE: Record<string, Record<string, string>> = {
   beards: {
     "Hipster": "give him a well-groomed full hipster beard with a styled moustache.",
@@ -147,6 +150,9 @@ const CATALOGUE: Record<string, Record<string, string>> = {
     "Strawberry Blonde": dye("strawberry blonde, a light golden blonde with a soft peachy-copper tint"),
     "Ash Blonde": dye("ash blonde, a cool, smoky medium blonde with no yellow or orange"),
     "Rose Gold": dye("rose gold, a soft pinkish-peach blonde"),
+    // Short afro-textured hair bleached and curl-sponged: colour and a defined curl texture
+    // together, because recolouring a short cut alone reads as a flat, fuzzy cap.
+    "Sandy Blonde Curls": "give the existing very short hair a fresh light sandy-blonde bleach and a short, defined curl texture, like short hair that has been bleached and then twisted with a curl sponge: hundreds of small, distinct, springy curls, each about one to two centimetres long, covering the whole head evenly; each curl a light ash-beige blonde (pale sandy beige with a slight golden warmth, never yellow, orange or white), with the natural darker roots and shadows showing in the small gaps between the curls. Sharp, crisp, in-focus individual curls like in a real photo, not a fuzzy or felt-like cap. Keep exactly the same short length, the same rounded outline and the same hairline; do not change the forehead, eyebrows, beard, skin, face, glasses, clothes or background.",
     "Silver": lifted("silver grey"),
   },
 
@@ -233,7 +239,9 @@ Deno.serve(async (req) => {
   form.append("model", Deno.env.get("FACECARD_IMAGE_MODEL") ?? DEFAULT_MODEL);
   form.append("prompt", IDENTITY + instruction);
   form.append("size", size);
-  form.append("quality", Deno.env.get("FACECARD_IMAGE_QUALITY") ?? "medium");
+  // Fine textures (small curls) need the model's high quality; everything else stays fast.
+  const quality = HIGH_QUALITY.has(option) ? "high" : (Deno.env.get("FACECARD_IMAGE_QUALITY") ?? "medium");
+  form.append("quality", quality);
   // JPEG keeps the reply ~10x smaller than PNG, so it downloads fast on mobile.
   form.append("output_format", "jpeg");
   form.append("output_compression", "90");

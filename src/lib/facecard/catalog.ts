@@ -57,6 +57,7 @@ export const AI_OPTIONS: Record<string, string[]> = {
     "Copper Brown",
     "Blonde",
     "Platinum",
+    "Sandy Blonde Curls",
     "Honey Blonde",
     "Caramel",
     "Golden Brown",

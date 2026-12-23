@@ -187,8 +187,11 @@ final class CatalogTests: XCTestCase {
             XCTAssertGreaterThan(t.r, t.g, s)
         }
         XCTAssertNil(HairDye.referenceTarget(for: "Ash Blonde"))
+        // Sandy Blonde Curls adds a curl texture; its colour is kept as the AI drew it.
+        XCTAssertTrue(shades.contains("Sandy Blonde Curls"))
+        XCTAssertNil(HairDye.referenceTarget(for: "Sandy Blonde Curls"))
         // Every other shade, the original ones included, is tied to a dye-like target.
-        for s in shades where s != "Ash Blonde" && s != "Sun-Kissed Brunette" {
+        for s in shades where !["Ash Blonde", "Sun-Kissed Brunette", "Sandy Blonde Curls"].contains(s) {
             XCTAssertNotNil(HairDye.referenceTarget(for: s), s)
         }
         let copper = try XCTUnwrap(HairDye.referenceTarget(for: "Copper Brown"))

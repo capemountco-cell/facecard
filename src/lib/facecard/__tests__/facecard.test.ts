@@ -144,6 +144,7 @@ describe("hair colours", async () => {
       "Strawberry Blonde",
       "Burgundy",
       "Sun-Kissed Brunette",
+      "Sandy Blonde Curls",
     ])
       expect(shades).toContain(s);
     expect(new Set(shades).size).toBe(shades.length);
